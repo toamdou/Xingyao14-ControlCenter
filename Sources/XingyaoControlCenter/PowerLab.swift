@@ -64,6 +64,9 @@ struct PowerLabCard:View {
                 SettingRow(label:"优选核"){options("choose",p.placement,[("auto","自动"),("off","仅观测")])}
                 if p.values["phxs0ix_ecore_cnt"] != nil {
                     SettingRow(label:"电池虚拟能效核"){options("ecore",p.ecore,[("auto","自动"),("0","关闭"),("1","7+1"),("2","6+2"),("2-eco","6+2 节能")])}
+                    Toggle("电池后台应用节能 · 已调整 \(store.gentleCount) 个应用", isOn: $store.gentleEnabled)
+                    Text("切到后台 15 秒或隐藏 1.5 秒后降低优先级，回到前台或接电后恢复。跳过系统应用和检测到正在播放媒体的应用。")
+                        .font(.caption).foregroundStyle(XYTheme.textSecondary)
                     line("实际核数 / 后台上限",p.n("phxs0ix_ecore_cnt")+" / "+p.n("phxs0ix_ecore_max_perf"))
                     line("前台 / 普通任务上限",p.n("phxs0ix_clpc_dc_max_fg")+" / "+p.n("phxs0ix_clpc_dc_max_norm"))
                 }

@@ -97,6 +97,21 @@ func evaluateHealth(_ t: Telemetry) -> [HealthItem] {
 }
 
 final class TelemetryStore: ObservableObject {
+    private let gentle = BackgroundECoreCage(initialEnabled: false)
+    @Published var gentleCount = 0
+    @Published var gentleEnabled = UserDefaults.standard.bool(forKey: "xyGentle") {
+        didSet { UserDefaults.standard.set(gentleEnabled, forKey: "xyGentle"); updateGentle() }
+    }
+    private func updateGentle() {
+        let v = telemetry.lab.values
+        let allowed = gentleEnabled && telemetry.battPresent && !telemetry.battExternal &&
+            v["phxs0ix_clpc_ac"] == 0 && v["phxs0ix_clpc"] == 2 && v["phxs0ix_choose_cpu"] == 2 &&
+            (v["phxs0ix_ecore_cnt"] ?? 0) > 0 && telemetry.lab.ready == "16"
+        gentle.setEnabled(allowed)
+        gentle.updatePowerSource(isExternal: telemetry.battExternal, battPresent: telemetry.battPresent)
+        gentle.checkActiveMedia()
+        gentleCount = gentle.cagedAppCount
+    }
     @Published var telemetry = Telemetry()
     @Published var powerHistory: [Double] = Array(repeating: 0, count: 40)
     @Published var tempHistory: [Double] = Array(repeating: 0, count: 40)
@@ -432,6 +447,7 @@ final class TelemetryStore: ObservableObject {
     }
 
     func stop() {
+        gentle.setEnabled(false)
         audioPushWork?.cancel()
         audioSaveWork?.cancel()
         // XYStop() only tears down the legacy in-process engine. An active
@@ -455,6 +471,7 @@ final class TelemetryStore: ObservableObject {
             DispatchQueue.main.async {
                 self.inFlight = false
                 self.telemetry = snap
+                self.updateGentle()
                 self.healthItems = items
                 self.worstLevel = worst
                 self.passwordlessHint = writable ? "免密写入已开启" : "当前写入需管理员授权"
