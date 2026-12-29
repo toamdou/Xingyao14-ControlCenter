@@ -1,0 +1,26 @@
+--- a/Users/Shared/gpu/phxcppcd.sh	2026-12-28 21:06:06
++++ b/Users/Shared/gpu/phxcppcd.sh	2026-12-28 21:47:22
+@@ -73,19 +73,10 @@
+     elif [[ $irq_req = 0 && $last_irq != 0 ]]; then
+         sysctl -w debug.phx_irq_fence=0 >/dev/null 2>&1 && last_irq=0
+     fi
+-    last_zc=0
+-    if [[ $(readval phxfb_zerocopy) = 1 ]]; then
+-        local until=0 owner=0
+-        if [[ -f /var/run/xy101.trial ]]; then
+-            read -r until owner < /var/run/xy101.trial || until=0
+-        fi
+-        if [[ $until =~ ^[0-9]{10}$ && $owner =~ ^[1-9][0-9]*$ ]] &&
+-           (( until > now && until <= now+90 )) && kill -0 "$owner" 2>/dev/null &&
+-           [[ $(readval phxfb_zc_faults) = 0 ]]; then last_zc=trial
+-        else
+-            sysctl -w debug.phxfb_zerocopy=0 || last_zc=unknown
+-        fi
+-    fi
++    # Permanent zero-copy mode: zcperm.sh owns the sysctl and keeps it on.
++    # phxcppcd only mirrors the live state and never forces zerocopy back to 0.
++    last_zc=$(readval phxfb_zerocopy)
++    [[ $last_zc =~ ^[01]$ ]] || last_zc=unknown
+     req=$(getctl vcn)
+     if [[ $req != "$last_vcn" ]]; then
+         case "$req" in
