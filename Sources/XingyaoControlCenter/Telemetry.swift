@@ -150,8 +150,10 @@ struct Telemetry {
     var vcnLostFences = 0
     var mmvmFault = "0x0"
 
-    // Idle (S0i3 intentionally NOT armed on Xingyao)
+    // Idle (read current OS hint and residency)
     var s0ixReady = 0
+    var lab = PowerLab()
+    var usb4 = 0, tbControllers = 0
     var idleCstate = 0
     var c3Pct: Double = 0
     var s0i3TotalUs = 0
@@ -224,6 +226,9 @@ final class TelemetryCollector {
 
     func collect() -> Telemetry {
         var t = Telemetry()
+        t.lab = PowerLab.collect()
+        t.usb4 = MachineAudit.count("OpenUSB4")
+        t.tbControllers = MachineAudit.count("IOThunderboltController")
 
         t.pmState = sysctlInt("debug.phx_pm_state") ?? 0
         t.apuMw = sysctlInt("debug.phx_pm_apu_mw") ?? 0

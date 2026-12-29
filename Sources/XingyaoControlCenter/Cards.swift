@@ -203,9 +203,9 @@ struct PowerCard: View {
                                         tint: XYTheme.mint) { store.applyPreset("eco") }
                         QuickActionTile(icon: "dial.medium.fill", title: "智能均衡", caption: "日常推荐 · 120 Hz",
                                         tint: XYTheme.amber) { store.applyPreset("balanced") }
-                        QuickActionTile(icon: "flame.fill", title: "满血性能", caption: "EPP 0 · 解除封顶",
+                        QuickActionTile(icon: "flame.fill", title: "满血性能", caption: "响应优先 · 解除封顶",
                                         tint: XYTheme.coral) { store.applyPreset("perf") }
-                        QuickActionTile(icon: "arrow.counterclockwise", title: "恢复原厂", caption: "清除自定义策略",
+                        QuickActionTile(icon: "arrow.counterclockwise", title: "基础策略", caption: "静态调度 · 自动 EPP",
                                         tint: XYTheme.slate) { store.applyPreset("original") }
                     }
                 }
@@ -215,7 +215,7 @@ struct PowerCard: View {
                 VStack(spacing: 14) {
                     CardHeader(icon: "cpu", title: "CPPC 能效与睿频",
                                subtitle: "EPP 越低越偏向性能，越高越省电",
-                               status: "当前 EPP \(t.epp >= 0 ? "\(t.epp)" : "—")", tint: XYTheme.sky)
+                               status: t.lab.scheduler, tint: XYTheme.sky)
                     SettingRow(label: "CPPC 偏好（EPP）", hint: "自动模式遵循系统策略") {
                         HStack(spacing: 8) {
                             Chip(title: "自动", value: "auto", current: selectedEpp, tint: XYTheme.sky) {
@@ -283,7 +283,7 @@ struct PowerCard: View {
                         }
                     }
                     Hairline()
-                    SettingRow(label: "空闲 C-state", hint: "S0i3 未武装，仅运行时生效") {
+                    SettingRow(label: "空闲 C-state", hint: "运行时空闲与整机睡眠分别控制") {
                         HStack(spacing: 8) {
                             Chip(title: "自动", value: "auto", current: idleCstateValue, tint: XYTheme.violet) {
                                 store.write("idle-cstate", "auto", "C-state 自动")
@@ -677,8 +677,8 @@ struct ConnectivityCard: View {
                 }
                 Hairline()
                 HStack(spacing: 10) {
-                    ActionTile(icon: "gauge.with.needle", title: "Wi-Fi 测速", tint: XYTheme.mint) {
-                        if !ControlBridge.openHelper("WiFi-Test.command") { store.say("未找到 WiFi-Test.command") }
+                    ActionTile(icon: "gauge.with.needle", title: "网络状态", tint: XYTheme.mint) {
+                        store.say("链路 \(store.telemetry.wifiTxMbps) Mbps · 信号 \(store.telemetry.wifiRssi) dBm")
                     }
                     ActionTile(icon: "wrench.and.screwdriver.fill", title: "修复 Wi-Fi", tint: XYTheme.amber) {
                         store.write("repair", "repair-wifi \(Int(Date().timeIntervalSince1970))", "Wi-Fi 修复请求")
@@ -783,7 +783,7 @@ struct HealthCard: View {
                 }
                 HStack(spacing: 10) {
                     ActionTile(icon: "doc.text.magnifyingglass", title: "生成健康报告", tint: XYTheme.slate) {
-                        if !ControlBridge.openHelper("Health.command") { store.say("未找到 Health.command") }
+                        MachineAudit.export(store.telemetry,store:store)
                     }
                     ActionTile(icon: "arrow.clockwise", title: "立即刷新", tint: XYTheme.sky) {
                         store.refresh()
@@ -818,32 +818,12 @@ struct SettingsCard: View {
 
             SurfaceCard {
                 VStack(spacing: 14) {
-                    CardHeader(icon: store.ctlWritable ? "lock.open.fill" : "lock.fill",
-                               title: "策略写入权限",
-                               subtitle: "/Users/Shared/gpu/ctl",
-                               status: store.ctlWritable ? "免密已开启 · 777" : "755 · 需管理员授权",
-                               tint: store.ctlWritable ? XYTheme.mint : XYTheme.amber)
-                    HStack(alignment: .center, spacing: 14) {
-                        Text(store.ctlWritable
-                             ? "当前权限为 777：手动切换单个策略不再弹出管理员密码；「性能预设」仍会申请一次管理员授权，并在 service.sh 校验期间临时恢复 755，成功后再还原 777。"
-                             : "当前权限为 755：手动切换单个策略需要管理员授权；「性能预设」一次授权即可完成 service.sh 与各策略文件写入。开启免密会改为 777，便于连续调整，但本机任意进程都可写入这些策略文件。")
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(XYTheme.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 8)
-                        ActionTile(icon: store.ctlWritable ? "lock.fill" : "lock.open.fill",
-                                   title: store.ctlWritable ? "恢复 755" : "开启免密写入",
-                                   tint: store.ctlWritable ? XYTheme.mint : XYTheme.amber,
-                                   prominent: !store.ctlWritable) {
-                            togglePasswordless()
-                        }
-                        .frame(width: 156)
-                    }
+                    CardHeader(icon:"lock.fill",title:"策略写入权限",subtitle:"预设通过一次管理员授权保存。控制目录保持仅管理员可写。",status:store.ctlWritable ? "权限需修复" : "已保护",tint:XYTheme.sky)
+                    if store.ctlWritable { Button("恢复安全权限"){store.run("已恢复权限"){try ControlBridge.restoreCtlPermissions(from:nil)}} }
                 }
             }
-
             SurfaceCard {
-                VStack(spacing: 14) {
+                VStack(spacing:14) {
                     CardHeader(icon: "wrench.and.screwdriver.fill", title: "工具与关于",
                                subtitle: "诊断脚本、菜单栏交互与版本信息", tint: XYTheme.sky)
                     HStack(spacing: 10) {
@@ -851,10 +831,10 @@ struct SettingsCard: View {
                             statusBar?.closeMainWindow()
                         }
                         ActionTile(icon: "doc.text.magnifyingglass", title: "健康报告", tint: XYTheme.slate) {
-                            if !ControlBridge.openHelper("Health.command") { store.say("未找到 Health.command") }
+                            MachineAudit.export(store.telemetry,store:store)
                         }
-                        ActionTile(icon: "gauge.with.needle", title: "Wi-Fi 测速", tint: XYTheme.slate) {
-                            if !ControlBridge.openHelper("WiFi-Test.command") { store.say("未找到 WiFi-Test.command") }
+                        ActionTile(icon: "gauge.with.needle", title: "网络状态", tint: XYTheme.slate) {
+                            store.say("链路 \(store.telemetry.wifiTxMbps) Mbps · 信号 \(store.telemetry.wifiRssi) dBm")
                         }
                         ActionTile(icon: "power", title: "退出控制中心", tint: XYTheme.coral) {
                             NSApp.terminate(nil)
@@ -864,7 +844,7 @@ struct SettingsCard: View {
                     HStack(alignment: .top, spacing: 8) {
                         BrandMark(size: 26)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("星耀 14 控制中心 · R10.1")
+                            Text("星耀 14 控制中心 · R20")
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(XYTheme.textSecondary)
                             Text("左键点击菜单栏图标打开快速面板；右键可打开主界面或退出。遥测数据每 2 秒在后台采样。")
@@ -889,17 +869,6 @@ struct SettingsCard: View {
         }
     }
 
-    private func togglePasswordless() {
-        if store.ctlWritable {
-            store.confirm("恢复 ctl 权限", "恢复 /Users/Shared/gpu/ctl 为 755？之后每次切换策略都需要管理员授权。") {
-                store.run("已恢复 755 权限") { try ControlBridge.restoreCtlPermissions(from: nil) }
-            }
-        } else {
-            store.confirm("开启免密写入", "将 /Users/Shared/gpu/ctl 设为 777（与无界上游一致）。之后手动修改单条策略不再询问密码，但本机任意进程都可写入这些策略文件；「性能预设」仍会申请一次管理员授权，并在校验时临时恢复 755。确定继续？") {
-                store.run("免密写入已开启") { try ControlBridge.enablePasswordlessCtl(from: nil) }
-            }
-        }
-    }
 }
 
 // MARK: - Popover footer
@@ -913,19 +882,7 @@ struct FooterBar: View {
             ActionTile(icon: "macwindow", title: "打开主界面", tint: XYTheme.sky, prominent: true) {
                 statusBar?.openMainWindow()
             }
-            ActionTile(icon: store.ctlWritable ? "lock.open.fill" : "lock.fill",
-                       title: store.ctlWritable ? "免密已开" : "免密写入",
-                       tint: store.ctlWritable ? XYTheme.mint : XYTheme.amber) {
-                if store.ctlWritable {
-                    store.confirm("恢复 ctl 权限", "恢复 /Users/Shared/gpu/ctl 为 755？") {
-                        store.run("已恢复 755 权限") { try ControlBridge.restoreCtlPermissions(from: nil) }
-                    }
-                } else {
-                    store.confirm("开启免密写入", "将 /Users/Shared/gpu/ctl 设为 777（同无界上游）。单条策略可直接写入，但本机任意进程都可修改；「性能预设」仍会申请一次管理员授权并在校验时临时恢复 755。继续？") {
-                        store.run("免密写入已开启") { try ControlBridge.enablePasswordlessCtl(from: nil) }
-                    }
-                }
-            }
+            ActionTile(icon:"doc.text",title:"导出诊断",tint:XYTheme.sky){MachineAudit.export(store.telemetry,store:store)}
             ActionTile(icon: "power", title: "退出", tint: XYTheme.coral) {
                 NSApp.terminate(nil)
             }

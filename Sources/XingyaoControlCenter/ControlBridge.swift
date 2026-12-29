@@ -20,10 +20,9 @@ enum BridgeError: LocalizedError {
 
 enum ControlBridge {
     static let ctlDir = "/Users/Shared/gpu/ctl"
-    static let service = "/Library/Application Support/Xingyao101/service.sh"
 
     static let allowedFiles: Set<String> = [
-        "cppc-mode", "cppc-boost", "gpu-cap", "gfxoff", "idle-cstate",
+        "clpc", "choose-cpu", "r20-sleep", "cppc-mode", "cppc-boost", "gpu-cap", "gfxoff", "idle-cstate",
         "irq-fence", "surf-sync", "vcn", "awdl", "xy101-wifi", "zerocopy", "drr", "repair"
     ]
 
@@ -81,11 +80,6 @@ enum ControlBridge {
         try runAdmin(cmd, from: window)
     }
 
-    /// Upstream-compatible optional passwordless mode: chmod 777 on ctl only.
-    static func enablePasswordlessCtl(from window: NSWindow?) throws {
-        try runAdmin("chmod 777 '\(ctlDir)'", from: window)
-    }
-
     static func restoreCtlPermissions(from window: NSWindow?) throws {
         try runAdmin("chmod 755 '\(ctlDir)'", from: window)
     }
@@ -130,73 +124,20 @@ enum ControlBridge {
         throw BridgeError.failed("\(reason)；原策略为其他值（\(before)），未自动改写，请检查 debug.xingyao_charge_status")
     }
 
-    // MARK: R10.1 service actions (all performed by the hash-verified service.sh)
-
-    private struct PresetSpec {
-        let profile: String
-        let writes: [(String, String)]
-        let refreshHz: Double?
+    static func policy(_ kind:String,_ value:String) throws {
+        let choices=["clpc":["auto","eco","sprint","off"],"choose":["auto","off"],"sleep":["board","media","safe"],"preset":["balanced","eco","perf","original"]]
+        guard choices[kind]?.contains(value)==true else {throw BridgeError.invalidValue(kind)}
+        try runAdmin("/usr/bin/python3 -IB /Users/Shared/gpu/r20-policy.py \(kind) \(value)",from:nil)
     }
-
-    private static let presets: [String: PresetSpec] = [
-        "eco": PresetSpec(profile: "cool",
-                          writes: [("cppc-mode", "epp 224"), ("cppc-boost", "0"), ("gpu-cap", "silent"), ("gfxoff", "1")],
-                          refreshHz: 60),
-        "balanced": PresetSpec(profile: "balanced",
-                               writes: [("cppc-mode", "auto"), ("cppc-boost", ""), ("gpu-cap", "auto"), ("gfxoff", "1")],
-                               refreshHz: 120),
-        "perf": PresetSpec(profile: "balanced",
-                           writes: [("cppc-mode", "epp 0"), ("cppc-boost", "1"), ("gpu-cap", "max"), ("gfxoff", "1")],
-                           refreshHz: 120),
-        "original": PresetSpec(profile: "original",
-                               writes: [("cppc-mode", "auto"), ("cppc-boost", ""), ("gpu-cap", ""), ("gfxoff", "")],
-                               refreshHz: nil)
-    ]
-
-    static func refreshRate(forPreset preset: String) -> Double? {
-        presets[preset]?.refreshHz
+    static func refreshRate(forPreset preset:String)->Double? {
+        preset == "original" ? nil : (preset == "eco" ? 60 : 120)
     }
-
-    /// One administrator-authorized script per preset. service.sh's trust check requires
-    /// /Users/Shared/gpu/ctl to be 755 (not group/world writable), so a user-selected 777 is
-    /// lowered first and restored only after the profile and whitelisted ctl writes succeed.
-    /// On any failure ctl stays at the safer 755.
-    static func applyPreset(_ preset: String, from window: NSWindow?) throws {
-        guard let spec = presets[preset] else { throw BridgeError.invalidValue(preset) }
-        guard FileManager.default.fileExists(atPath: service) else {
-            throw BridgeError.failed("未找到 \(service)")
-        }
-        var lines: [String] = [
-            "set -e",
-            "G='/Users/Shared/gpu'",
-            "C=\"$G/ctl\"",
-            "orig=$(/usr/bin/stat -f '%Lp' \"$C\")",
-            "/bin/chmod 755 \"$C\"",
-            "/bin/bash '\(escapeShell(service))' \(spec.profile)"
-        ]
-        for (name, value) in spec.writes {
-            guard allowedFiles.contains(name),
-                  let allowed = allowedValues[name], allowed.contains(value) else {
-                throw BridgeError.invalidValue("\(name)=\(value)")
-            }
-            lines.append("printf '%s\\n' '\(escapeShell(value))' > \"$C/\(name)\"")
-            lines.append("/bin/chmod 644 \"$C/\(name)\"")
-        }
-        lines.append("case \"$orig\" in *7) /bin/chmod 777 \"$C\" ;; esac")
-        let script = lines.joined(separator: "; ")
-        do {
-            try runAdmin(script, from: window)
-        } catch {
-            throw BridgeError.failed("\(error.localizedDescription)；若刚才处于 777 免密模式，ctl 已保持安全的 755，可在「设置与权限」重新开启")
-        }
+    static func applyPreset(_ preset:String,from window:NSWindow?) throws {try policy("preset",preset)}
+    static func trialZeroCopy(from window:NSWindow?) throws {
+        try runAdmin("/bin/launchctl kickstart system/local.xingyao.zc90",from:window)
     }
-
-    static func trialZeroCopy(from window: NSWindow?) throws {
-        try runAdmin("'/bin/bash' '\(service)' trial", from: window)
-    }
-
-    static func stopZeroCopy(from window: NSWindow?) throws {
-        try runAdmin("'/bin/bash' '\(service)' off", from: window)
+    static func stopZeroCopy(from window:NSWindow?) throws {
+        try runAdmin("/bin/launchctl kill SIGTERM system/local.xingyao.zc90 || true; /usr/sbin/sysctl -w debug.phxfb_zerocopy=0",from:window)
     }
 
     static func hardwareGamma(_ enabled: Bool) throws {

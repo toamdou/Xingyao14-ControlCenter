@@ -42,7 +42,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
     var subtitle: String {
         switch self {
         case .dashboard: return "整机状态、功耗与关键读数一览"
-        case .power: return "性能预设、CPPC 能效、GPU 上限与空闲 C-state"
+        case .power: return "CLPC 调度、整机功耗、S0i3 驻留与电源策略"
         case .display: return "刷新率、色彩配置与送显模式"
         case .network: return "Wi-Fi 信号策略、AWDL 与网络修复"
         case .media: return "VCN 硬解能力、提交状态与工作模式"
@@ -136,12 +136,12 @@ struct MainDashboardContent: View {
             PageHeader(section: selection, store: store)
             switch selection {
             case .dashboard: DashboardView(store: store)
-            case .power: PowerCard(store: store)
+            case .power: PowerLabCard(store: store); PowerCard(store: store)
             case .display: DisplayCard(store: store)
             case .network: ConnectivityCard(store: store)
             case .media: MediaCard(store: store)
             case .audio: SpeakerCard(store: store)
-            case .health: HealthCard(store: store)
+            case .health: HealthCard(store: store); MaintenanceCard(store: store)
             case .settings: SettingsCard(store: store, statusBar: statusBar)
             }
         }

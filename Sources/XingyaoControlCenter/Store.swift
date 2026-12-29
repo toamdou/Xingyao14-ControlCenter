@@ -69,7 +69,7 @@ func evaluateHealth(_ t: Telemetry) -> [HealthItem] {
 
     if t.cppcSupported == 1 && t.epp >= 0 {
         items.append(HealthItem(level: .ok,
-            text: "16 线程 CPPC 有效 · EPP \(t.epp)\(t.lowPowerMode ? "（低功耗模式）" : "")"))
+            text: "\(t.lab.scheduler) · 就绪 \(t.lab.ready)/16\(t.lowPowerMode ? "（低功耗模式）" : "")"))
     } else {
         items.append(HealthItem(level: .warn, text: "CPPC 不可用或读回失败"))
     }
@@ -85,8 +85,8 @@ func evaluateHealth(_ t: Telemetry) -> [HealthItem] {
     }
 
     if t.s0ixReady == 1 {
-        items.append(HealthItem(level: .ok,
-            text: "运行时空闲 C-state=\(t.idleCstate) · C3 \(Int(t.c3Pct))% · 整机 S0i3 未武装"))
+        items.append(HealthItem(level: t.lab.disabled || t.lab.masks != t.lab.expected ? .warn : .ok,
+            text: "运行时空闲 C-state=\(t.idleCstate) · C3 \(Int(t.c3Pct))% · \(t.lab.sleepState)"))
     } else {
         items.append(HealthItem(level: .warn, text: "PhxS0ix 运行时空闲未就绪"))
     }
@@ -534,8 +534,6 @@ final class TelemetryStore: ObservableObject {
     }
 
     func applyPreset(_ preset: String) {
-        // Works with either 755 (admin prompt) or 777 (passwordless): the one admin-authorized
-        // script lowers ctl to 755 for service.sh's trust check and restores 777 on success.
         busy = true
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
@@ -546,7 +544,7 @@ final class TelemetryStore: ObservableObject {
                     _ = ControlBridge.setRefreshRate(hz)
                 }
                 let label = ["eco": "超级续航", "balanced": "智能均衡", "perf": "满血性能", "original": "原厂"][preset] ?? preset
-                self.say("已应用\(label)预设")
+                self.say("已保存\(label)预设，等待实际读数")
                 self.refresh()
             } catch {
                 self.say(error.localizedDescription)
