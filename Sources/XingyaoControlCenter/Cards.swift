@@ -426,6 +426,13 @@ struct DisplayCard: View {
                     CardHeader(icon: "display", title: "屏幕与刷新率",
                                subtitle: "SDC4203 OLED · 原生 \(t.displayW)×\(t.displayH)",
                                status: "\(Int(t.displayHz)) Hz", tint: XYTheme.sky)
+                    SettingRow(label: "自适应刷新率 DRR") {
+                        Toggle("自动调节", isOn: Binding(get: { t.drrOn == true }, set: { enabled in
+                            store.write("drr", enabled ? "1" : "0", enabled ? "开启 DRR" : "关闭 DRR")
+                        })).toggleStyle(.switch).disabled(t.drrOn == nil)
+                    }
+                    Text(t.drrOn == nil ? "驱动未提供 DRR 接口" : t.drrDetail)
+                        .font(.caption).foregroundStyle(XYTheme.textSecondary)
                     SettingRow(label: "OLED 亮度") {
                         Slider(value: Binding(get: {
                             panelValue > 0 ? panelValue : sqrt(max(0.0001,Double(t.auxBrightnessMNits - 2000)/405376))

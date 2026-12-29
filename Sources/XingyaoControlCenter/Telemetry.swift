@@ -111,6 +111,8 @@ struct Telemetry {
     var displayH = 0
     var displayHz: Double = 0
     var iopOk = 0
+    var drrOn: Bool?
+    var drrDetail = ""
     var zcEnabled = 0
     var zcPermanent = false
     var zcFlips = 0
@@ -232,6 +234,14 @@ final class TelemetryCollector {
         t.cppcBoost = sysctlInt("debug.phx_cppc_boost") ?? 1
 
         t.iopOk = sysctlInt("debug.nvaccel_iop_ok") ?? 0
+        if let stat = sysctlString("debug.phxfb_drr_stat"), let enabled = extractIntAfter(stat, "en=") {
+            t.drrOn = enabled == 1
+            let hz = (extractIntAfter(stat, "eff_mhz=") ?? 0) / 1000
+            let idle = extractIntAfter(stat, "idle_hz=") ?? 48
+            let drops = extractIntAfter(stat, "drops=") ?? 0
+            let pending = ControlBridge.read("drr").map { $0 != String(enabled) } ?? false
+            t.drrDetail = "驱动 \(hz) Hz · 空闲目标 \(idle) Hz · 降频 \(drops) 次" + (pending ? " · 等待应用" : "")
+        }
         t.zcEnabled = sysctlInt("debug.phxfb_zerocopy") ?? 0
         t.zcFlips = sysctlInt("debug.phxfb_zc_flips") ?? 0
         t.zcFaults = sysctlInt("debug.phxfb_zc_faults") ?? 0

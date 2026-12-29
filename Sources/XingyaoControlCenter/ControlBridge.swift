@@ -24,7 +24,7 @@ enum ControlBridge {
 
     static let allowedFiles: Set<String> = [
         "cppc-mode", "cppc-boost", "gpu-cap", "gfxoff", "idle-cstate",
-        "irq-fence", "surf-sync", "vcn", "awdl", "xy101-wifi", "zerocopy", "repair"
+        "irq-fence", "surf-sync", "vcn", "awdl", "xy101-wifi", "zerocopy", "drr", "repair"
     ]
 
     static let allowedValues: [String: Set<String>] = [
@@ -38,6 +38,7 @@ enum ControlBridge {
         "vcn":         ["full", "decode", "off"],
         "awdl":        ["on", "off", "auto"],
         "xy101-wifi":  ["speed", "sharing", "auto"],
+        "drr": ["0", "1"],
         "zerocopy":    ["0", "1"]
     ]
 
