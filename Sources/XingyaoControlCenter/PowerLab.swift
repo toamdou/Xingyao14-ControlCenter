@@ -3,9 +3,9 @@ import IOKit
 
 struct PowerLab {
     var values = [String:Int]()
-    var clpc = "", idle = "", vm = "", blockers = "—", power = "—", tier = "auto", placement = "auto", sleepMode = "board"
+    var ecore = "auto", clpc = "", idle = "", vm = "", blockers = "—", power = "—", tier = "auto", placement = "auto", sleepMode = "board"
     var disabled = false, mediaGuard = false, zcOff = false
-    static let keys = "phxs0ix_gpio_pin2 phxs0ix_swdrips_last_us phxs0ix_last_ms phxs0ix_clpc phxs0ix_clpc_ac phxs0ix_choose_cpu phxs0ix_choose_pack phxs0ix_choose_bg_smt phxs0ix_clpc_down_hold_us phxs0ix_clpc_therm_c phxs0ix_clpc_therm_en phxs0ix_cstate phxs0ix_oshint phxs0ix_sleeps phxs0ix_s0i3_hints phxs0ix_s0i3_last_us phxs0ix_s0i3_total_us phxs0ix_d3hot phxs0ix_d3hot_count phxs0ix_gpe_mask phxs0ix_gpio_wake phxs0ix_ec_ready phxs0ix_hpetfix phxs0ix_no_rtc_wake phxs0ix_rsmu_auto phx_pm_dcn_s0i3 phx_pm_dcn_s0i3_rc phx_pm_vcn_s0i3 phx_pm_gfxoff_delay_ms phx_pm_race_idle_cap phx_pm_mode phx_wake_flags phx_wake_stage phx_wake_fence_ok phx_deep_idle_resume phx_pm_throttler phx_tlb_defer phx_vm_frag phxs0ix_pm1_sts_wake phxs0ix_gpe0_sts_wake phxs0ix_s0i3_status".split(separator:" ").map(String.init)
+    static let keys = "phxs0ix_ecore_cnt phxs0ix_ecore_max_perf phxs0ix_clpc_dc_max_fg phxs0ix_clpc_dc_max_norm phxs0ix_gpio_pin2 phxs0ix_swdrips_last_us phxs0ix_last_ms phxs0ix_clpc phxs0ix_clpc_ac phxs0ix_choose_cpu phxs0ix_choose_pack phxs0ix_choose_bg_smt phxs0ix_clpc_down_hold_us phxs0ix_clpc_therm_c phxs0ix_clpc_therm_en phxs0ix_cstate phxs0ix_oshint phxs0ix_sleeps phxs0ix_s0i3_hints phxs0ix_s0i3_last_us phxs0ix_s0i3_total_us phxs0ix_d3hot phxs0ix_d3hot_count phxs0ix_gpe_mask phxs0ix_gpio_wake phxs0ix_ec_ready phxs0ix_hpetfix phxs0ix_no_rtc_wake phxs0ix_rsmu_auto phx_pm_dcn_s0i3 phx_pm_dcn_s0i3_rc phx_pm_vcn_s0i3 phx_pm_gfxoff_delay_ms phx_pm_race_idle_cap phx_pm_mode phx_wake_flags phx_wake_stage phx_wake_fence_ok phx_deep_idle_resume phx_pm_throttler phx_tlb_defer phx_vm_frag phxs0ix_pm1_sts_wake phxs0ix_gpe0_sts_wake phxs0ix_s0i3_status".split(separator:" ").map(String.init)
     static func collect() -> PowerLab {
         var p=PowerLab()
         for k in keys { p.values[k]=sysctlInt("debug."+k) }
@@ -14,6 +14,7 @@ struct PowerLab {
         p.vm=sysctlString("debug.phx_vm_diag") ?? ""
         p.blockers=sysctlString("debug.phxs0ix_blockers") ?? "—"
         p.tier=ControlBridge.read("clpc") ?? "auto"
+        p.ecore=ControlBridge.read("ecore") ?? "auto"
         p.placement=ControlBridge.read("choose-cpu") ?? "auto"
         p.sleepMode=ControlBridge.read("r20-sleep") ?? "board"
         p.disabled=FileManager.default.fileExists(atPath:"/Users/Shared/gpu/r18-power-off")
@@ -61,6 +62,11 @@ struct PowerLabCard:View {
                 CardHeader(icon:"cpu",title:"H 255 · 动态调度",subtitle:"选择策略会退出手动 EPP。低电量、合盖和启动保护优先。",status:p.scheduler,tint:XYTheme.sky)
                 SettingRow(label:"CLPC 策略"){options("clpc",p.power.hasPrefix("epp ") ? "manual" : p.tier,[("auto","自适应"),("eco","节能"),("sprint","响应优先"),("off","静态")])}
                 SettingRow(label:"优选核"){options("choose",p.placement,[("auto","自动"),("off","仅观测")])}
+                if p.values["phxs0ix_ecore_cnt"] != nil {
+                    SettingRow(label:"电池虚拟能效核"){options("ecore",p.ecore,[("auto","自动"),("0","关闭"),("1","7+1"),("2","6+2"),("2-eco","6+2 节能")])}
+                    line("实际核数 / 后台上限",p.n("phxs0ix_ecore_cnt")+" / "+p.n("phxs0ix_ecore_max_perf"))
+                    line("前台 / 普通任务上限",p.n("phxs0ix_clpc_dc_max_fg")+" / "+p.n("phxs0ix_clpc_dc_max_norm"))
+                }
                 line("CLPC / pmChooseCPU · 就绪线程", "\(p.n("phxs0ix_clpc")) / \(p.n("phxs0ix_choose_cpu")) · \(p.ready)/16")
                 line("电池聚核 / 后台 SMT · 降档迟滞", "\(p.n("phxs0ix_choose_pack")) / \(p.n("phxs0ix_choose_bg_smt")) · \(p.n("phxs0ix_clpc_down_hold_us")) µs")
                 line("热反馈 / SoC · 写入 / 跳过", "\(p.n("phxs0ix_clpc_therm_en")) / \(p.n("phxs0ix_clpc_therm_c")) °C · \(p.field(p.clpc,"wr")) / \(p.field(p.clpc,"skip"))")

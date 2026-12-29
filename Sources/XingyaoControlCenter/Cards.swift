@@ -847,7 +847,7 @@ struct SettingsCard: View {
                     HStack(alignment: .top, spacing: 8) {
                         BrandMark(size: 26)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("星耀 14 控制中心 · R23")
+                            Text("星耀 14 控制中心 · R28")
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(XYTheme.textSecondary)
                             Text("左键点击菜单栏图标打开快速面板；右键可打开主界面或退出。遥测数据每 2 秒在后台采样。")

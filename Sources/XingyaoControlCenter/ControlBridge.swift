@@ -22,7 +22,7 @@ enum ControlBridge {
     static let ctlDir = "/Users/Shared/gpu/ctl"
 
     static let allowedFiles: Set<String> = [
-        "clpc", "choose-cpu", "r20-sleep", "cppc-mode", "cppc-boost", "gpu-cap", "gfxoff", "idle-cstate",
+        "ecore", "clpc", "choose-cpu", "r20-sleep", "cppc-mode", "cppc-boost", "gpu-cap", "gfxoff", "idle-cstate",
         "irq-fence", "surf-sync", "vcn", "awdl", "xy101-wifi", "zerocopy", "drr", "repair"
     ]
 
@@ -125,7 +125,7 @@ enum ControlBridge {
     }
 
     static func policy(_ kind:String,_ value:String) throws {
-        let choices=["clpc":["auto","eco","sprint","off"],"choose":["auto","off"],"sleep":["board","media","safe"],"preset":["balanced","eco","perf","original"]]
+        let choices=["ecore":["auto","0","1","2","2-eco"],"clpc":["auto","eco","sprint","off"],"choose":["auto","off"],"sleep":["board","media","safe"],"preset":["balanced","eco","perf","original"]]
         guard choices[kind]?.contains(value)==true else {throw BridgeError.invalidValue(kind)}
         try runAdmin("/usr/bin/python3 -IB /Users/Shared/gpu/r20-policy.py \(kind) \(value)",from:nil)
     }
