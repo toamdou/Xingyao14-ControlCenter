@@ -427,12 +427,17 @@ struct DisplayCard: View {
                                subtitle: "SDC4203 OLED · 原生 \(t.displayW)×\(t.displayH)",
                                status: "\(Int(t.displayHz)) Hz", tint: XYTheme.sky)
                     SettingRow(label: "自适应刷新率 DRR") {
-                        Toggle("自动调节", isOn: Binding(get: { t.drrOn == true }, set: { enabled in
-                            store.write("drr", enabled ? "1" : "0", enabled ? "开启 DRR" : "关闭 DRR")
-                        })).toggleStyle(.switch).disabled(t.drrOn == nil)
+                        Toggle("自动调节", isOn: Binding(get: { store.drrRequest ?? (t.drrOn == true) }, set: { enabled in
+                            store.requestDRR(enabled)
+                        })).toggleStyle(.switch).disabled(t.drrOn == nil || store.drrRequest != nil)
                     }
-                    Text(t.drrOn == nil ? "驱动未提供 DRR 接口" : t.drrDetail)
+                    Text(store.drrRequest != nil ? "正在应用，等待驱动确认…" : (t.drrOn == nil ? "驱动未提供 DRR 接口" : t.drrDetail))
                         .font(.caption).foregroundStyle(XYTheme.textSecondary)
+                    SettingRow(label: "硬件 Gamma") {
+                        Button("提亮暗部") { store.run("已验证硬件曲线") { try ControlBridge.hardwareGamma(true) } }
+                        Button("恢复线性") { store.run("已恢复线性曲线") { try ControlBridge.hardwareGamma(false) } }
+                    }.disabled(!t.gammaReady)
+                    Text(t.gammaDetail).font(.caption).foregroundStyle(XYTheme.textSecondary)
                     SettingRow(label: "OLED 亮度") {
                         Slider(value: Binding(get: {
                             panelValue > 0 ? panelValue : sqrt(max(0.0001,Double(t.auxBrightnessMNits - 2000)/405376))
@@ -506,8 +511,10 @@ struct DisplayCard: View {
                     HStack(spacing: 10) {
                         QuickActionTile(icon: "bolt.slash.fill",
                                         title: "永久零拷贝",
-                                        caption: "已停用 · 固定 SSE",
-                                        tint: XYTheme.slate, enabled: false) {
+                                        caption: t.zcPermanent ? "已启用 · 点击停用" : "登录后自动启用",
+                            tint: XYTheme.sky, enabled: t.zcPermanent || (t.zcEnabled == 0 && t.zcFaults == 0)) {
+                            let enable = !t.zcPermanent
+                            store.run(enable ? "已请求持续零拷贝" : "已恢复 SSE") { try ControlBridge.setPersistentZeroCopy(enable) }
                         }
                         QuickActionTile(icon: "timer", title: "零拷贝验证",
                                         caption: "单次最长 90 秒",
@@ -531,7 +538,7 @@ struct DisplayCard: View {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .font(.system(size: 10))
                             .foregroundStyle(XYTheme.amber.opacity(0.85))
-                        Text("零拷贝属于实验特性；R11 上开启永久零拷贝曾出现画面卡死，现已停用永久模式并固定 SSE 送显。仍可按需进行单次最长 90 秒的零拷贝验证；若出现灰画面或硬锁，到期、异常或手动回退都会切回 SSE。")
+                        Text("持续模式在桌面稳定后接管。检测到页表异常或 GPU 挂起时尝试回退 SSE。旧版曾出现灰屏，系统硬锁时软件保护可能失效。")
                             .font(.system(size: 10.5))
                             .foregroundStyle(XYTheme.textTertiary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -557,20 +564,23 @@ struct DisplayCard: View {
 
     private var badgeText: String {
         if t.zcFaults > 0 { return "异常 \(t.zcFaults)" }
+        if t.zcPermanent { return "持续模式" }
         if t.zcEnabled == 1 { return "限时验证" }
         return "SSE 稳定"
     }
 
     private var scanoutTitle: String {
         if t.zcFaults > 0 { return "零拷贝出现异常" }
+        if t.zcPermanent { return "持续零拷贝" }
         if t.zcEnabled == 1 { return "零拷贝验证进行中" }
         return "SSE 送显稳定"
     }
 
     private var scanoutDetail: String {
         if t.zcFaults > 0 { return "已记录 \(t.zcFaults) 次页表异常；建议立即回退 SSE 送显。" }
+        if t.zcPermanent { return "累计翻页 \(t.zcFlips) 次" }
         if t.zcEnabled == 1 { return "单次最长 90 秒，到期或异常时自动回退 SSE · 当前 \(t.zcFlips) 帧。" }
-        return "送显帧计数持续增长，SSE 输出稳定 · 0 故障记录 · 永久零拷贝已停用。"
+        return "送显帧计数持续增长，SSE 输出稳定 · 0 故障记录。"
     }
 
     // MARK: Actions

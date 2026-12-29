@@ -1,5 +1,5 @@
 #!/bin/bash
-# Persistent DCN zero-copy maintainer for Xingyao 14 R10 / R10.1.
+# Persistent DCN zero-copy maintainer for Xingyao 14 R18.
 # Renews the /var/run/xy101.trial lease recognised by local.phxcppcd with this
 # daemon's PID so phxcppcd does not force debug.phxfb_zerocopy back to 0.
 # Automatically reverts to SSE on page faults, GPU hangs, or frame stalls.
@@ -18,6 +18,7 @@ off(){
 }
 finish(){
     trap - EXIT TERM INT HUP
+    if [[ ${failed:-0} == 1 ]]; then touch "$G/zcperm-disable"; fi
     off
     printf 'off %s\n' "$(date +%s)" > "$STATUS"
     say "stopped, SSE restored"
@@ -42,15 +43,32 @@ ready || { say "boot canary not cleared"; exit 1; }
 lease(){
     printf '%s %s\n' "$(( $(date +%s) + 60 ))" "$$" > "$L.$$" && mv -f "$L.$$" "$L"
 }
-trap finish EXIT TERM INT HUP
+failed=1
+trap finish EXIT
+trap 'failed=0; finish' TERM INT HUP
 lease || exit 1
 if ! sysctl -w debug.phxfb_zerocopy=1 >/dev/null 2>&1 || [[ $(val phxfb_zerocopy) != 1 ]]; then say "enable failed"; exit 1; fi
 printf 'on %s\n' "$(date +%s)" > "$STATUS"
 say "enabled pid=$$"
 
-prev_frames=$(val nvaccel_iop_ok); stale=0
+prev_frames=$(val nvaccel_iop_ok); stale=0; cycle=$(val phxs0ix_sleeps); last=$(date +%s)
 while :; do
     [[ ! -e "$G/zcperm-disable" && ! -e "$G/phxboot-off" ]] || { say "disable requested"; break; }
+    now=$(date +%s); current=$(val phxs0ix_sleeps)
+    ready || { say "desktop guard failed"; break; }
+    if [[ $cycle != "$current" ]] || (( now-last > 15 )); then
+        lease || break
+        say "wake cycle=$current"
+        for tick in {1..30}; do
+            [[ $(val phx_pm_state) == 1 && $(val phxfb_bl_dark) == 0 ]] && break
+            sleep 1
+        done
+        if [[ $(val phx_pm_state) == 1 && $(val phxfb_bl_dark) == 0 && $(val phxfb_zerocopy) == 0 && $(val phxfb_zc_faults) == 0 && $(val phx_hang_kills) == 0 && ! -e $G/zcperm-disable ]]; then
+            sysctl -w debug.phxfb_zerocopy=1 || break
+        fi
+        cycle=$current; stale=0
+    fi
+    last=$(date +%s)
     faults=$(val phxfb_zc_faults); kills=$(val phx_hang_kills)
     live=$(val phxfb_zerocopy); frames=$(val nvaccel_iop_ok)
     [[ $faults =~ ^[0-9]+$ && $kills =~ ^[0-9]+$ && $live =~ ^[0-9]+$ && $frames =~ ^[0-9]+$ ]] || { say "invalid readback"; break; }

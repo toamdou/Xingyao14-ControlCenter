@@ -113,6 +113,8 @@ struct Telemetry {
     var iopOk = 0
     var drrOn: Bool?
     var drrDetail = ""
+    var gammaReady = false
+    var gammaDetail = "等待驱动"
     var zcEnabled = 0
     var zcPermanent = false
     var zcFlips = 0
@@ -234,6 +236,7 @@ final class TelemetryCollector {
         t.cppcBoost = sysctlInt("debug.phx_cppc_boost") ?? 1
 
         t.iopOk = sysctlInt("debug.nvaccel_iop_ok") ?? 0
+        t.drrOn = sysctlInt("debug.phxfb_drr").map { $0 == 1 }
         if let stat = sysctlString("debug.phxfb_drr_stat"), let enabled = extractIntAfter(stat, "en=") {
             t.drrOn = enabled == 1
             let hz = (extractIntAfter(stat, "eff_mhz=") ?? 0) / 1000
@@ -241,6 +244,12 @@ final class TelemetryCollector {
             let drops = extractIntAfter(stat, "drops=") ?? 0
             let pending = ControlBridge.read("drr").map { $0 != String(enabled) } ?? false
             t.drrDetail = "驱动 \(hz) Hz · 空闲目标 \(idle) Hz · 降频 \(drops) 次" + (pending ? " · 等待应用" : "")
+        }
+        if let gamma = sysctlString("debug.phxfb_gamma_stat") {
+            var oid = [Int32](repeating: 0, count: 24)
+            var count = oid.count
+            t.gammaReady = sysctlnametomib("debug.xy_gamma_lut", &oid, &count) == 0 && gamma.contains("en=1 nogamma=0")
+            t.gammaDetail = !t.gammaReady ? "等待新版显示驱动加载" : (gamma.contains("active=1 bypass=0 mode=2 ") ? "硬件曲线已生效" : "当前为旁路或等待应用")
         }
         t.zcEnabled = sysctlInt("debug.phxfb_zerocopy") ?? 0
         t.zcFlips = sysctlInt("debug.phxfb_zc_flips") ?? 0

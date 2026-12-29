@@ -199,12 +199,11 @@ enum ControlBridge {
         try runAdmin("'/bin/bash' '\(service)' off", from: window)
     }
 
-    /// Persistent zero-copy was disabled after R11 display freezes. Only the emergency
-    /// disable path remains available so any legacy daemon can be stopped and SSE restored.
+    static func hardwareGamma(_ enabled: Bool) throws {
+        try runAdmin("/Users/Shared/gpu/xy-gamma " + (enabled ? "soft" : "restore"), from: nil)
+    }
+
     static func setPersistentZeroCopy(_ enabled: Bool) throws {
-        guard !enabled else {
-            throw BridgeError.denied("永久零拷贝已停用：当前固定 SSE 送显，可使用单次零拷贝验证")
-        }
         guard let ctl = Bundle.main.resourceURL?.appendingPathComponent("zcperm-ctl.sh"),
               FileManager.default.fileExists(atPath: ctl.path) else {
             throw BridgeError.failed("未找到 zcperm-ctl.sh")
@@ -331,6 +330,9 @@ enum ControlBridge {
     // MARK: Privileged command helper
 
     private static func runAdmin(_ command: String, from window: NSWindow?) throws {
+        if !Thread.isMainThread {
+            return try DispatchQueue.main.sync { try runAdmin(command, from: window) }
+        }
         let source = "do shell script \"\(escapeAppleScript(command))\" with administrator privileges"
         var error: NSDictionary?
         let result = NSAppleScript(source: source)?.executeAndReturnError(&error)
@@ -341,7 +343,7 @@ enum ControlBridge {
             }
             throw BridgeError.failed(msg)
         }
-        _ = result
+        guard result != nil else { throw BridgeError.failed("未收到管理员操作结果") }
     }
 
     private static func escapeAppleScript(_ s: String) -> String {

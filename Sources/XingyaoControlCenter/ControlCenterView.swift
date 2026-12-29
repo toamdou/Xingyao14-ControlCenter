@@ -501,9 +501,11 @@ struct ControlCenterView: View {
         HStack(spacing: 8) {
             QuickActionTile(icon: "bolt.slash.fill",
                             title: "永久零拷贝",
-                            caption: "已停用 · 固定 SSE",
-                            tint: XYTheme.slate, enabled: false) {
-            }
+                            caption: t.zcPermanent ? "已启用 · 点击停用" : "登录后自动启用",
+                            tint: XYTheme.sky, enabled: t.zcPermanent || (t.zcEnabled == 0 && t.zcFaults == 0)) {
+                            let enable = !t.zcPermanent
+                            store.run(enable ? "已请求持续零拷贝" : "已恢复 SSE") { try ControlBridge.setPersistentZeroCopy(enable) }
+                        }
             QuickActionTile(icon: "timer", title: "零拷贝验证",
                             caption: "单次最长 90 秒",
                             tint: XYTheme.sky, enabled: t.zcEnabled == 0) {

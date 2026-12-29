@@ -51,7 +51,7 @@ func evaluateHealth(_ t: Telemetry) -> [HealthItem] {
     if t.zcFaults > 0 {
         items.append(HealthItem(level: .error, text: "送显：零拷贝异常 \(t.zcFaults) 次（永久模式不会自动回退，建议手动关闭）"))
     } else if t.iopOk > 0 {
-        items.append(HealthItem(level: .ok, text: "SSE 送显稳定 · 累计 \(t.iopOk) 帧 · \(t.zcEnabled == 1 ? "零拷贝验证进行中" : "永久零拷贝已停用")"))
+        items.append(HealthItem(level: .ok, text: "送显累计 \(t.iopOk) 帧 · \(t.zcPermanent ? "持续零拷贝" : (t.zcEnabled == 1 ? "限时验证" : "SSE"))"))
     } else {
         items.append(HealthItem(level: .warn, text: "送显：尚未收到 FrameBuffer 送显计数"))
     }
@@ -483,6 +483,33 @@ final class TelemetryStore: ObservableObject {
                 self?.refresh()
             } catch {
                 self?.say(error.localizedDescription)
+            }
+        }
+    }
+
+    @Published var drrRequest: Bool?
+    func requestDRR(_ enabled: Bool) {
+        guard drrRequest == nil else { return }
+        drrRequest = enabled
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var message = "DRR 未确认，请检查电源管理服务"
+            do {
+                try ControlBridge.write("drr", enabled ? "1" : "0", from: nil)
+                for _ in 0..<60 {
+                    if sysctlInt("debug.phxfb_drr") == (enabled ? 1 : 0) && (!enabled || (sysctlInt("debug.phxfb_drr_auto") == 1 && sysctlInt("debug.phxfb_drr_hz") == 0)) {
+                        message = enabled ? "DRR 自动调节已开启" : "DRR 已关闭"
+                        break
+                    }
+                    Thread.sleep(forTimeInterval: 0.25)
+                }
+            } catch { message = error.localizedDescription }
+            let result = message
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.telemetry.drrOn = sysctlInt("debug.phxfb_drr").map { $0 == 1 }
+                self.drrRequest = nil
+                self.say(result)
+                self.refresh()
             }
         }
     }
