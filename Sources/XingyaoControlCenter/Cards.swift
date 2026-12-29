@@ -797,6 +797,7 @@ struct HealthCard: View {
 // MARK: - Settings
 
 struct SettingsCard: View {
+    @AppStorage("xyTerminalAuth") private var terminalAuth = true
     @ObservedObject var store: TelemetryStore
     let statusBar: StatusBarController?
 
@@ -819,6 +820,8 @@ struct SettingsCard: View {
             SurfaceCard {
                 VStack(spacing: 14) {
                     CardHeader(icon:"lock.fill",title:"策略写入权限",subtitle:"预设通过一次管理员授权保存。控制目录保持仅管理员可写。",status:store.ctlWritable ? "权限需修复" : "已保护",tint:XYTheme.sky)
+                    Toggle("后台操作使用终端 Touch ID 授权", isOn:$terminalAuth)
+                    Text("通过本机 sudo 验证，可回退密码。关闭后使用系统管理员弹窗。主线程操作沿用系统弹窗。").font(.caption)
                     if store.ctlWritable { Button("恢复安全权限"){store.run("已恢复权限"){try ControlBridge.restoreCtlPermissions(from:nil)}} }
                 }
             }
@@ -844,7 +847,7 @@ struct SettingsCard: View {
                     HStack(alignment: .top, spacing: 8) {
                         BrandMark(size: 26)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("星耀 14 控制中心 · R20")
+                            Text("星耀 14 控制中心 · R23")
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(XYTheme.textSecondary)
                             Text("左键点击菜单栏图标打开快速面板；右键可打开主界面或退出。遥测数据每 2 秒在后台采样。")

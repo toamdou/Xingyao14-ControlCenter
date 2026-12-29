@@ -48,6 +48,9 @@ func evaluateHealth(_ t: Telemetry) -> [HealthItem] {
         items.append(HealthItem(level: .ok, text: "GPU 内核稳定：0 卡死 · 0 VM Fault"))
     }
 
+    if t.lab.values["phxs0ix_sleeps",default:0]>0 && t.lab.values["phxs0ix_s0i3_last_us"]==0 {
+        items.append(HealthItem(level:.warn,text:"上次睡眠无 S0i3 驻留 · \(t.lab.blockers)"))
+    }
     if t.zcFaults > 0 {
         items.append(HealthItem(level: .error, text: "送显：零拷贝异常 \(t.zcFaults) 次（请检查是否已回退 SSE）"))
     } else if t.iopOk > 0 {
@@ -57,7 +60,7 @@ func evaluateHealth(_ t: Telemetry) -> [HealthItem] {
     }
 
     if t.vcnUp == 0 {
-        items.append(HealthItem(level: .error, text: "VCN 硬解未拉起"))
+        items.append(HealthItem(level: .error, text: t.lab.mediaGuard ? "VCN 受保护停用，检查唤醒队列记录" : "VCN 硬解未拉起"))
     } else if t.vcnStuck > 0 || t.mmvmFault != "0x0" {
         items.append(HealthItem(level: .error, text: "VCN 异常：卡死 \(t.vcnStuck) · MMHUB \(t.mmvmFault)"))
     } else if t.vcnAv1Cap == 0 {

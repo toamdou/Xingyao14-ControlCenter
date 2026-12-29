@@ -271,6 +271,9 @@ enum ControlBridge {
     // MARK: Privileged command helper
 
     private static func runAdmin(_ command: String, from window: NSWindow?) throws {
+        if !Thread.isMainThread && (UserDefaults.standard.object(forKey:LocalAdmin.key) as? Bool ?? true) {
+            return try LocalAdmin.run(command)
+        }
         if !Thread.isMainThread {
             return try DispatchQueue.main.sync { try runAdmin(command, from: window) }
         }
