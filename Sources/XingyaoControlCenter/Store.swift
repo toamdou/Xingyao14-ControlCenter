@@ -49,9 +49,9 @@ func evaluateHealth(_ t: Telemetry) -> [HealthItem] {
     }
 
     if t.zcFaults > 0 {
-        items.append(HealthItem(level: .error, text: "送显：零拷贝异常 \(t.zcFaults) 次（永久模式不会自动回退，建议手动关闭）"))
+        items.append(HealthItem(level: .error, text: "送显：零拷贝异常 \(t.zcFaults) 次（请检查是否已回退 SSE）"))
     } else if t.iopOk > 0 {
-        items.append(HealthItem(level: .ok, text: "送显累计 \(t.iopOk) 帧 · \(t.zcPermanent ? "持续零拷贝" : (t.zcEnabled == 1 ? "限时验证" : "SSE"))"))
+        items.append(HealthItem(level: .ok, text: "送显累计 \(t.iopOk) 帧 · \(t.zcMode)"))
     } else {
         items.append(HealthItem(level: .warn, text: "送显：尚未收到 FrameBuffer 送显计数"))
     }

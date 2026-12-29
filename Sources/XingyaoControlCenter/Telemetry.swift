@@ -115,7 +115,19 @@ struct Telemetry {
     var drrDetail = ""
     var gammaReady = false
     var gammaDetail = "等待驱动"
-    var zcEnabled = 0
+    var zcEnabled = -1
+    var zcWaiting = false
+    var zcMode: String {
+        if zcEnabled < 0 { return "等待读取驱动" }
+        if zcEnabled == 1 { return zcPermanent ? "持续零拷贝" : "零拷贝已开启" }
+        return zcWaiting ? "启动保护中" : "SSE 送显"
+    }
+    var zcSummary: String {
+        if zcEnabled < 0 { return "当前无法读取送显状态" }
+        if zcEnabled == 1 { return "本次启动累计翻页 \(zcFlips) 次 · 故障 \(zcFaults) 次" }
+        if zcWaiting { return "桌面稳定后自动接管，当前使用 SSE" }
+        return "零拷贝已关闭 · 累计送显 \(iopOk) 帧"
+    }
     var zcPermanent = false
     var zcFlips = 0
     var zcFaults = 0
@@ -251,7 +263,9 @@ final class TelemetryCollector {
             t.gammaReady = sysctlnametomib("debug.xy_gamma_lut", &oid, &count) == 0 && gamma.contains("en=1 nogamma=0")
             t.gammaDetail = !t.gammaReady ? "等待新版显示驱动加载" : (gamma.contains("active=1 bypass=0 mode=2 ") ? "硬件曲线已生效" : "当前为旁路或等待应用")
         }
-        t.zcEnabled = sysctlInt("debug.phxfb_zerocopy") ?? 0
+        t.zcEnabled = sysctlInt("debug.phxfb_zerocopy") ?? -1
+        let fm = FileManager.default
+        t.zcWaiting = t.zcEnabled == 0 && !fm.fileExists(atPath: "/var/run/xy101.ready") && !fm.fileExists(atPath: "/Users/Shared/gpu/zcperm-disable") && !fm.fileExists(atPath: "/Users/Shared/gpu/phxboot-off")
         t.zcFlips = sysctlInt("debug.phxfb_zc_flips") ?? 0
         t.zcFaults = sysctlInt("debug.phxfb_zc_faults") ?? 0
         if let st = try? String(contentsOfFile: "/Users/Shared/gpu/zcperm-status", encoding: .utf8) {

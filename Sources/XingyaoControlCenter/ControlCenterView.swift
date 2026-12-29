@@ -501,14 +501,14 @@ struct ControlCenterView: View {
         HStack(spacing: 8) {
             QuickActionTile(icon: "bolt.slash.fill",
                             title: "永久零拷贝",
-                            caption: t.zcPermanent ? "已启用 · 点击停用" : "登录后自动启用",
-                            tint: XYTheme.sky, enabled: t.zcPermanent || (t.zcEnabled == 0 && t.zcFaults == 0)) {
+                            caption: t.zcPermanent ? "已启用 · 点击停用" : (t.zcWaiting ? "等待桌面稳定" : "点击启用"),
+                            tint: XYTheme.sky, enabled: t.zcPermanent || (t.zcEnabled == 0 && !t.zcWaiting && t.zcFaults == 0)) {
                             let enable = !t.zcPermanent
                             store.run(enable ? "已请求持续零拷贝" : "已恢复 SSE") { try ControlBridge.setPersistentZeroCopy(enable) }
                         }
             QuickActionTile(icon: "timer", title: "零拷贝验证",
                             caption: "单次最长 90 秒",
-                            tint: XYTheme.sky, enabled: t.zcEnabled == 0) {
+                            tint: XYTheme.sky, enabled: t.zcEnabled == 0 && !t.zcWaiting) {
                 store.confirm("启动零拷贝验证",
                               "零拷贝将临时接管送显，单次最长 90 秒；到期或检测到异常时会自动切回 SSE。R10 上曾出现灰画面或硬锁，请先保存工作。确定继续？") {
                     store.run("零拷贝验证已启动（最长 90 秒）") { try ControlBridge.trialZeroCopy(from: nil) }

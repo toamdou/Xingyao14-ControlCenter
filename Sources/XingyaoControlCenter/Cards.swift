@@ -471,7 +471,7 @@ struct DisplayCard: View {
             SurfaceCard {
                 VStack(spacing: 14) {
                     CardHeader(icon: "sparkles", title: "送显模式与色彩",
-                               subtitle: "SSE 稳定输出 · 零拷贝仅单次验证",
+                               subtitle: t.zcSummary,
                                status: badgeText, tint: scanoutTint)
                     HStack(spacing: 12) {
                         ZStack {
@@ -482,10 +482,10 @@ struct DisplayCard: View {
                         }
                         .frame(width: 32, height: 32)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(scanoutTitle)
+                            Text(t.zcEnabled == 1 ? "零拷贝翻页" : "送显统计")
                                 .font(.system(size: 12.5, weight: .semibold))
                                 .foregroundStyle(XYTheme.textPrimary)
-                            Text(scanoutDetail)
+                            Text(t.zcFaults > 0 ? "检测到页表异常，请检查回退状态" : (t.zcPermanent ? "登录后自动接管 · 异常保护已启用" : t.zcMode))
                                 .font(.system(size: 10.5))
                                 .foregroundStyle(XYTheme.textSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -511,18 +511,18 @@ struct DisplayCard: View {
                     HStack(spacing: 10) {
                         QuickActionTile(icon: "bolt.slash.fill",
                                         title: "永久零拷贝",
-                                        caption: t.zcPermanent ? "已启用 · 点击停用" : "登录后自动启用",
-                            tint: XYTheme.sky, enabled: t.zcPermanent || (t.zcEnabled == 0 && t.zcFaults == 0)) {
+                                        caption: t.zcPermanent ? "已启用 · 点击停用" : (t.zcWaiting ? "等待桌面稳定" : "点击启用"),
+                            tint: XYTheme.sky, enabled: t.zcPermanent || (t.zcEnabled == 0 && !t.zcWaiting && t.zcFaults == 0)) {
                             let enable = !t.zcPermanent
                             store.run(enable ? "已请求持续零拷贝" : "已恢复 SSE") { try ControlBridge.setPersistentZeroCopy(enable) }
                         }
                         QuickActionTile(icon: "timer", title: "零拷贝验证",
                                         caption: "单次最长 90 秒",
-                                        tint: XYTheme.sky, enabled: t.zcEnabled == 0) {
+                                        tint: XYTheme.sky, enabled: t.zcEnabled == 0 && !t.zcWaiting) {
                             runZeroCopyCheck()
                         }
                         QuickActionTile(icon: "arrow.uturn.backward.circle.fill", title: "立即回退 SSE",
-                                        caption: t.zcEnabled == 1 ? "切回稳定送显" : "当前已是 SSE",
+                                        caption: t.zcEnabled == 1 ? "切回稳定送显" : t.zcMode,
                                         tint: XYTheme.mint, enabled: t.zcEnabled == 1) {
                             fallbackToSSE()
                         }
@@ -558,29 +558,14 @@ struct DisplayCard: View {
 
     private var scanoutIcon: String {
         if t.zcFaults > 0 { return "exclamationmark.triangle.fill" }
+        if t.zcPermanent { return "bolt.fill" }
         if t.zcEnabled == 1 { return "timer" }
         return "checkmark.circle.fill"
     }
 
     private var badgeText: String {
         if t.zcFaults > 0 { return "异常 \(t.zcFaults)" }
-        if t.zcPermanent { return "持续模式" }
-        if t.zcEnabled == 1 { return "限时验证" }
-        return "SSE 稳定"
-    }
-
-    private var scanoutTitle: String {
-        if t.zcFaults > 0 { return "零拷贝出现异常" }
-        if t.zcPermanent { return "持续零拷贝" }
-        if t.zcEnabled == 1 { return "零拷贝验证进行中" }
-        return "SSE 送显稳定"
-    }
-
-    private var scanoutDetail: String {
-        if t.zcFaults > 0 { return "已记录 \(t.zcFaults) 次页表异常；建议立即回退 SSE 送显。" }
-        if t.zcPermanent { return "累计翻页 \(t.zcFlips) 次" }
-        if t.zcEnabled == 1 { return "单次最长 90 秒，到期或异常时自动回退 SSE · 当前 \(t.zcFlips) 帧。" }
-        return "送显帧计数持续增长，SSE 输出稳定 · 0 故障记录。"
+        return t.zcMode
     }
 
     // MARK: Actions
