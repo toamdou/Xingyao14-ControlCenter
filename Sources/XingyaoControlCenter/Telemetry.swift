@@ -97,6 +97,13 @@ struct Telemetry {
     var battExternal = false
     var battCharging = false
     var battWatts: Double = 0
+    var currentAvailable = false
+    var batteryFlow: String {
+        guard battPresent, currentAvailable, battVoltage > 0, abs(battWatts) < 300 else { return battCharging ? "充电功率 —" : "电池功率 —" }
+        if battCurrentMa == 0 && battExternal && !battCharging { return "接电未充电" }
+        let direction = battCurrentMa > 0 || (battCurrentMa == 0 && battCharging) ? "充电" : "放电"
+        return direction + String(format: " %.1f W", abs(battWatts))
+    }
     /// Smoothed battery draw for display; EC current readings are coarse and spiky.
     var battPowerSmoothed: Double = 0
     var battVoltage = 0
@@ -490,9 +497,11 @@ final class TelemetryCollector {
         t.battDesignMah = d["DesignCapacity"] as? Int ?? 0
         t.battCycle = d["CycleCount"] as? Int ?? 0
         t.battVoltage = (d["Voltage"] as? NSNumber)?.intValue ?? 0
-        let rawU = (d["InstantAmperage"] as? NSNumber)?.uint64Value
-            ?? (d["Amperage"] as? NSNumber)?.uint64Value ?? 0
-        t.battCurrentMa = Int64(bitPattern: rawU)
+        t.battExternal = (d["ExternalConnected"] as? Bool) ?? t.battExternal
+        t.battCharging = (d["IsCharging"] as? Bool) ?? t.battCharging
+        let current = (d["InstantAmperage"] as? NSNumber) ?? (d["Amperage"] as? NSNumber)
+        t.currentAvailable = current != nil
+        t.battCurrentMa = Int64(current?.int32Value ?? 0)
         t.battWatts = Double(t.battVoltage) * Double(t.battCurrentMa) / 1_000_000.0
     }
 

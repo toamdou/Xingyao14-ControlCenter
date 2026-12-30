@@ -80,7 +80,7 @@ struct DashboardView: View {
 
     private var powerSubtitle: String {
         if t.battExternal {
-            return t.battCharging ? "外接电源 · 充电中" : "外接电源 · 已接通"
+            return "电池 · " + t.batteryFlow
         }
         if t.battRemainingMin > 0 {
             let h = t.battRemainingMin / 60
@@ -133,7 +133,7 @@ struct DashboardView: View {
                     MetricCell(label: "GPU 占用", value: "\(t.gfxBusy)%")
                     MetricCell(label: "GPU 已下发上限", value: t.gpuLimit)
                     MetricCell(label: "GFXOFF", value: t.gfxoff == 1 ? "开启 · \(t.gfxoffState)" : "关闭")
-                    MetricCell(label: "电池瞬时功率", value: String(format: "%.1f W", t.battWatts))
+                    MetricCell(label: "电池瞬时功率", value: t.batteryFlow)
                     MetricCell(label: "循环 / 满充容量", value: "\(t.battCycle) 次 · \(t.battFullMah) mAh")
                     MetricCell(label: "AUX 亮度", value: t.auxBrightnessMNits > 0 ? "\(t.auxBrightnessMNits / 1000) nits" : "系统管理")
                     MetricCell(label: "零拷贝帧 / 故障", value: "\(t.zcFlips) / \(t.zcFaults)",

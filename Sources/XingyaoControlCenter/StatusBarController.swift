@@ -93,7 +93,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
         // display; only touch AppKit when the rendered text or layout actually changed.
         if button.imagePosition != imagePosition { button.imagePosition = imagePosition }
         if button.title != title { button.title = title }
-        let tooltip = "EPP \(t.epp) · GFX \(t.gfxClk) MHz / \(t.gpuLimit) · GPU \(Int(t.gfxTemp))°C · SoC \(Int(t.socTemp))°C · \(t.battPct)% \(t.battExternal ? "接电" : "电池") \(t.battCharging ? "充电中" : "") · 左键展开 / 右键菜单"
+        let tooltip = "EPP \(t.epp) · GFX \(t.gfxClk) MHz / \(t.gpuLimit) · GPU \(Int(t.gfxTemp))°C · SoC \(Int(t.socTemp))°C · \(t.battPct)% \(t.battExternal ? "接电" : "电池") \(t.batteryFlow) · 左键展开 / 右键菜单"
         if button.toolTip != tooltip { button.toolTip = tooltip }
     }
 

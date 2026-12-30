@@ -325,7 +325,7 @@ private struct SidebarLiveCard: View {
                 Circle()
                     .fill(store.worstLevel.color)
                     .frame(width: 6, height: 6)
-                Text("实时状态")
+                Text(t.battExternal ? "APU 功耗" : "整机功耗")
                     .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(XYTheme.textSecondary)
                 Spacer()
@@ -342,6 +342,9 @@ private struct SidebarLiveCard: View {
                 Text("W")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(XYTheme.textSecondary)
+            }
+            if t.battExternal {
+                Label(t.batteryFlow, systemImage: "battery.100.bolt").font(.caption.bold()).foregroundStyle(XYTheme.mint).monospacedDigit()
             }
             HStack(spacing: 6) {
                 Image(systemName: "cpu")
@@ -402,6 +405,7 @@ struct ControlCenterView: View {
                 BrandMark(size: 25)
                 Text("星耀 14").font(.headline)
                 Spacer()
+                if t.battExternal { Text(t.batteryFlow).font(.callout.bold()).monospacedDigit().foregroundStyle(XYTheme.mint).lineLimit(1) }
                 Label("\(t.battPct)%", systemImage: t.battExternal ? "bolt.fill" : "battery.75percent").monospacedDigit()
                 Button { open(.settings) } label: { Image(systemName: "gearshape").frame(width: 24,height: 24) }.buttonStyle(.plain).help("设置")
             }

@@ -385,6 +385,13 @@ struct PowerCard: View {
                            subtitle: "80% 上限可减缓长期插电老化 · PanelBridge PMC2",
                            status: chargeBadge,
                            tint: chargeTint)
+                HStack {
+                    Label(t.batteryFlow, systemImage: "battery.100").fontWeight(.semibold)
+                    Spacer()
+                    if t.currentAvailable && t.battVoltage > 0 {
+                        Text(String(format: "%.3f V × %.3f A", Double(t.battVoltage)/1000, abs(Double(t.battCurrentMa))/1000)).foregroundStyle(.secondary)
+                    }
+                }.monospacedDigit()
                 if !t.chargeStatusAvailable {
                     HStack(alignment: .top, spacing: 6) {
                         Image(systemName: "info.circle")
@@ -814,7 +821,7 @@ struct SettingsCard: View {
                     HStack(alignment: .top, spacing: 8) {
                         BrandMark(size: 26)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("星耀 14 控制中心 · R36")
+                            Text("星耀 14 控制中心 · R37")
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(XYTheme.textSecondary)
                             Text("左键点击菜单栏图标打开快速面板；右键可打开主界面或退出。遥测数据每 2 秒在后台采样。")
