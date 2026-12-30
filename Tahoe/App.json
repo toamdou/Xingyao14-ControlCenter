@@ -1,0 +1,23 @@
+{
+  "components": [
+    "App"
+  ],
+  "files": {
+    "App/Applications/XingyaoControlCenter.app/Contents/Info.plist": "934a7a7cc22da309477b4cd1d4238d4dfac459737b06b5a8c488b95520a0baf9",
+    "App/Applications/XingyaoControlCenter.app/Contents/MacOS/XingyaoControlCenter": "df0404ee498f5a083e9b4d29cf0cf73d129862139cdf55408066c8543af53058",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/AppIcon.icns": "979c8c25f46f8788008339a2e13298080bd36a6a467ba9488979cbddd61060ad",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/SDC4203-EDID.icc": "44a9bcd068518cc81db4c1e1f3f5a38f5cecb347efbe3a6ea1fe5b8ec2bf96c2",
+    "App/Applications/XingyaoControlCenter.app/Contents/_CodeSignature/CodeResources": "ada300d1d243cd3181acefd43b74f4d7b80910940d2470e5c87096e3379d8b6c"
+  },
+  "opencore": [
+    "5af6acdaabdf02f8727fd3ee2aac3ae8388f4059ce939970e167a503d12aa82a",
+    "9ef21f9d846a992c030fa5858736a6d9efa70a3b4ad88b8d747338bb457b14d4"
+  ],
+  "release": "1.0",
+  "tools": {
+    "Install.command": "dd389ee1f4358de0addfbe8fb6ffb3c4028f893454b70f21e84cabdac189310d",
+    "install.py": "72b7f2c704a1bd2b44870e3b9c22b6c5677f8610e49a5133d6d65fce8800bd76",
+    "macserial": "43cc5c78d663074de30e306627fa31836db6c92d542c06b33b9e3acdd1106cab",
+    "ocvalidate": "c76f907d5caad299889a2314ae68f03cd8538ad53f65a3c2c7c95ae0d0bb0b38"
+  }
+}
