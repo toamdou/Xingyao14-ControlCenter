@@ -187,64 +187,7 @@ struct AudioParams: Codable, Equatable {
         return p
     }
 
-    // MARK: Factory presets parsed from XYAudio/E005 .nsx files
-    //
-    // Mode files (XYAudio/E005/AudioProfiles/*.nsx, XML `Value=` attributes):
-    //   Music(0):         Bass 1/+6dB, Treble 1/+4dB, Voice 1/+4dB,
-    //                     SpkSurround 0, StereoWidening 0, Reverb 0 (-10dB),
-    //                     EQ 1, Compressor 0 (Level 1, Freq0 200,
-    //                       C1 -36/-12/0.5/0.15s, C2 -36/-12/0.5/0.05s)
-    //   Movie(1):         Bass 1/+4dB, Treble 0 (no GainDB in file -> 0dB),
-    //                     Voice 1/+6dB, SpkSurround 1, StereoWidening 1,
-    //                     Reverb 1 (-10dB), EQ 1, Compressor 1 (same C1/C2)
-    //   Gaming(2):        Bass 1/+4dB, Treble 1/+3dB, Voice 1/+6dB,
-    //                     SpkSurround 1, StereoWidening 1, Reverb 1 (-10dB),
-    //                     EQ 1, Compressor 0 (same C1/C2)
-    //   Communication(3): Bass 1/+2dB, Treble 1/+4dB, Voice 1/+8dB,
-    //                     SpkSurround 0, StereoWidening 0, Reverb 0 (-10dB),
-    //                     EQ 1, Compressor 1 (same C1/C2)
-    //   HpVirtualSurroundState and UpmixState exist in the files but are
-    //   headphone/stereo-upmix features: ignored for the speaker path.
-    //
-    // Device file (Devices/1D05E005_InternalSpeakers.nsx), shared by all modes:
-    //   UseDeviceOptimizationFilter 1            -> firOn
-    //   BassBoost FrequencyHz 250, BandWidthOctave 0.707
-    //   VoiceBoost LowFreqHz 500, HighFreqHz 4000, PresenceGainFactor 0
-    //   Master InputGainDB 0, OutputGainDB 0 (Stream gains are also 0;
-    //     the ABI masterIn/masterOut names map to the Master stage)
-    //   DRC State 1, ThresholdDB -70, Rate 0.97, OutputGainDB +1. Integrator
-    //     decision (XYAudio/dsp-engine/factory_params.hpp note #12): the ABI
-    //     drcThrDb range is widened to -80..0 so the true factory -70 is stored
-    //     unclamped, BUT drcOn is false in all four presets regardless of
-    //     DRCState — DRC disabled in factory presets pending black-box
-    //     measurement: literal -70 dBFS threshold semantics crush program
-    //     material to about -40 dBFS RMS; the user can enable it manually.
-    //   Attenuator State 1; ThresholdDBFL/FR are frequency-dependent float
-    //     arrays ([0,-2,-12,-15,-25,-25,-19,-19,-19,-13,-3,0,...]), there is
-    //     no scalar in the nsx. Scalar ABI assumption: attThrDb = -15
-    //     (rounded mean of the non-zero array entries, -15.2).
-    //   MasterLimiterState 1 (StreamLimiterState 0): the single ABI limiter
-    //     maps to the Master stage -> limiterOn. There is no scalar limiter
-    //     threshold in the nsx; assumption limiterThrDb = -1 dB, taken from
-    //     the legacy XYDSP envelope cap 0.88 (~-1.1 dBFS).
-    //
-    // Fields with NO nsx source (semantic assumptions, documented for the
-    // plugin side to align with):
-    //   trebleFreqHz 8000  - no treble frequency anywhere in the nsx files;
-    //     8000 Hz is the legacy XYDSP third peaking-EQ centre.
-    //   presenceDb 0       - VoiceBoostPresenceGainFactor is 0 in the device
-    //     file and no StereoWidening PresenceGainDB exists in these profiles;
-    //     interpreted as 0 dB.
-    //   widthLowHz/widthHighHz 500/4000 - StereoWidening in these profiles
-    //     carries only a State (no freq/gain keys); the device VoiceBoost
-    //     band is reused as the widening crossover band.
-    //   widthAmount 0.5, surroundAmount 0.5 - no amount fields in the nsx;
-    //     amount is treated as "intensity when On" (the On toggle gates it),
-    //     so factory stores the mid value regardless of the State.
-    //   reverbAmount 0.316 - ReverbGainDB is -10 in every profile;
-    //     stored as its linear gain 10^(-10/20) = 0.316, gated by reverbOn.
-    //   eqBands all zero   - the nsx files contain only EQState (on); there
-    //     are no factory EQ gains, so the 10-band EQ starts flat.
+    // Match the board HAL presets before per-mode adjustments.
     static func factory(forMode mode: Int) -> AudioParams {
         var p = AudioParams(
             masterInDb: 0, masterOutDb: 0,
@@ -252,13 +195,13 @@ struct AudioParams: Codable, Equatable {
             voiceOn: true, voiceGainDb: 4, voiceLowHz: 500, voiceHighHz: 4000, presenceDb: 0,
             trebleOn: true, trebleGainDb: 4, trebleFreqHz: 8000,
             eqOn: true, eqBands: Array(repeating: 0, count: eqBandCount),
-            widthOn: false, widthAmount: 0.5, widthLowHz: 500, widthHighHz: 4000,
+            widthOn: false, widthAmount: 0.5, widthLowHz: 200, widthHighHz: 4000,
             surroundOn: false, surroundAmount: 0.5,
-            reverbOn: false, reverbAmount: 0.316,
+            reverbOn: false, reverbAmount: 0.316228,
             compOn: false, compLevel: 1, compFreqHz: 200,
             c1ThrDb: -36, c1RefDb: -12, c1Rate: 0.5, c1ReleaseSec: 0.15,
             c2ThrDb: -36, c2RefDb: -12, c2Rate: 0.5, c2ReleaseSec: 0.05,
-            attOn: true, attThrDb: -15,
+            attOn: true, attThrDb: -12.666667,
             drcOn: false, drcThrDb: -70, drcRate: 0.97, drcOutDb: 1,
             limiterOn: true, limiterThrDb: -1, firOn: true)
         switch mode {
@@ -289,73 +232,25 @@ struct AudioParams: Codable, Equatable {
         return p.clamped()
     }
 
-    /// Factory mode whose preset exactly matches `p` (after clamping), if any.
-    static func factoryMode(matching p: AudioParams) -> Int? {
-        let candidate = p.clamped()
-        for mode in 0...3 where factory(forMode: mode) == candidate { return mode }
-        return nil
-    }
-}
+ }
 
-// MARK: - Plugin readback (xySt)
-
-/// Tolerant parser result for the plugin's `xySt` binary plist. The plugin
-/// is being built in parallel, so key names are matched against several
-/// aliases (case-insensitive); unknown keys are ignored.
 struct AudioHALStatus: Equatable {
     var route: String?
     var reason: String?
     var frames: Int64?
     var polls: Int64?
     var sampleRate: Double?
-    var version: Int?
+    var version: String?
     var mode: Int?
     var enabled: Bool?
 
-    var displayText: String {
-        var parts: [String] = []
-        if let route, !route.isEmpty {
-            let lowered = route.lowercased()
-            if lowered.contains("process") || lowered.contains("active") || lowered.contains("enabled") {
-                parts.append("处理中")
-            } else if lowered.contains("bypass") || lowered.contains("pass") {
-                parts.append("旁路透传")
-            } else if lowered.contains("fail") || lowered.contains("error") {
-                parts.append("异常")
-            } else {
-                parts.append(route)
-            }
-        }
-        if let reason, !reason.isEmpty { parts.append(reason) }
-        if let sampleRate, sampleRate > 0 { parts.append("\(Int(sampleRate)) Hz") }
-        if let frames { parts.append("\(frames) 帧") }
-        if let version { parts.append("插件 v\(version)") }
-        return parts.isEmpty ? "HAL 处理中" : parts.joined(separator: " · ")
-    }
+    var engineFrames: Int64?
+    var tapActive: Bool?
+    var badFormat: Bool?
+    var ready: Bool { tapActive == true && badFormat == false && sampleRate == 48000 }
 }
-
-enum AudioRoute: Equatable {
-    case none
-    case plugin
-    case legacy
-}
-
-// MARK: - Persistence (/Users/Shared/gpu/ctl/audio-params.plist)
 
 enum AudioParamsStore {
-    static let ctlPath = "/Users/Shared/gpu/ctl/audio-params.plist"
-
-    /// User-writable mirror of the ctl file. Written on every save so the app
-    /// can restore its own params even when installing into ctl (755 dir)
-    /// needs a privileged copy that the user cancelled.
-    static var stagingPath: String {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? URL(fileURLWithPath: NSTemporaryDirectory())
-        return base.appendingPathComponent("XingyaoControlCenter/audio-params.plist").path
-    }
-
-    enum SaveOutcome { case ctlWritten, stagedOnly }
-
     static func encodeBinaryPlist(_ p: AudioParams) -> Data? {
         let encoder = PropertyListEncoder()
         encoder.outputFormat = .binary
@@ -368,70 +263,16 @@ enum AudioParamsStore {
         return decoded.clamped()
     }
 
-    static func loadPersisted() -> AudioParams? {
-        for path in [ctlPath, stagingPath] {
-            if let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
-               let params = decodePlist(data) {
-                return params
-            }
-        }
-        return nil
+    static func key(_ mode: Int) -> String { "speaker.profile.\(mode)" }
+    static func profile(_ mode: Int) -> AudioParams {
+        if let data = UserDefaults.standard.data(forKey: key(mode)), let saved = decodePlist(data) { return saved }
+        return .factory(forMode: mode)
     }
-
-    /// Restore-on-launch state: persisted user params win when present.
-    static func loadInitial() -> (params: AudioParams, isFactory: Bool, baseMode: Int) {
-        guard let persisted = loadPersisted() else {
-            return (AudioParams.factory(forMode: 0), true, 0)
-        }
-        if let mode = AudioParams.factoryMode(matching: persisted) {
-            return (persisted, true, mode)
-        }
-        return (persisted, false, -1)
-    }
-
-    @discardableResult
-    static func writeStaging(_ data: Data) -> URL? {
-        let url = URL(fileURLWithPath: stagingPath)
-        do {
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
-                                                    withIntermediateDirectories: true)
-            try data.write(to: url, options: .atomic)
-            return url
-        } catch {
-            return nil
-        }
-    }
-
-    static func stageURL(for p: AudioParams) -> URL? {
-        guard let data = encodeBinaryPlist(p) else { return nil }
-        return writeStaging(data)
-    }
-
-    /// Attempts the direct ctl write (succeeds when ctl is passwordless-777);
-    /// always refreshes the staging mirror. Never prompts by itself.
-    static func save(_ p: AudioParams) -> SaveOutcome {
-        guard let data = encodeBinaryPlist(p) else { return .stagedOnly }
-        _ = writeStaging(data)
-        do {
-            try data.write(to: URL(fileURLWithPath: ctlPath), options: .atomic)
-            return .ctlWritten
-        } catch {
-            return .stagedOnly
-        }
-    }
-
-    /// Factory reset: returns the factory preset for `mode` and persists it
-    /// (direct/staging try only; the caller may additionally run the
-    /// privileged install through ControlBridge when the user explicitly
-    /// asked for a save).
-    static func resetToFactory(mode: Int) -> AudioParams {
-        let factory = AudioParams.factory(forMode: mode)
-        _ = save(factory)
-        return factory
+    static func save(_ params: AudioParams, forMode mode: Int) {
+        guard (0...3).contains(mode), let data = encodeBinaryPlist(params) else { return }
+        UserDefaults.standard.set(data, forKey: key(mode))
     }
 }
-
-// MARK: - HAL plugin client (AudioObject properties)
 
 enum AudioHALClient {
     static let deviceName = "Xingyao Audio Control"
@@ -553,9 +394,9 @@ enum AudioHALClient {
         return nil
     }
 
-    /// Legacy-path probe mirroring XYDSP's own checks: default output is the
+    /// Check the default output before enabling the built-in speaker effect.
     /// VoodooHDA "Speaker (Analog)" at 48 kHz.
-    static func legacySpeakerReady() -> Bool {
+    static func speakerReady() -> Bool {
         var addr = address(kAudioHardwarePropertyDefaultOutputDevice)
         var device: AudioObjectID = 0
         var size = UInt32(MemoryLayout<AudioObjectID>.size)
@@ -675,6 +516,10 @@ enum AudioHALClient {
         return data
     }
 
+    static func readParams(device: AudioObjectID) -> AudioParams? {
+        dataProp(device, xyParamsSelector).flatMap(AudioParamsStore.decodePlist)
+    }
+
     static func readStatus(device: AudioObjectID) -> AudioHALStatus? {
         guard let data = dataProp(device, xyStatusSelector) else { return nil }
         return parseStatus(data)
@@ -724,8 +569,11 @@ enum AudioHALClient {
             frames: int64Value(["frames", "frameCount", "totalFrames", "processedFrames", "count"]),
             polls: int64Value(["polls", "pollCount"]),
             sampleRate: doubleValue(["sampleRate", "rate", "fs", "samplingRate"]),
-            version: int64Value(["version", "pluginVersion", "ver"]).map { Int($0) },
+            version: stringValue(["version", "pluginVersion", "ver"]),
             mode: int64Value(["mode", "xyMo"]).map { Int($0) },
-            enabled: boolValue(["enabled", "enable", "xyEn", "isEnabled"]))
+            enabled: boolValue(["enabled", "enable", "xyEn", "isEnabled"]),
+            engineFrames: int64Value(["engineFrames"]),
+            tapActive: boolValue(["tapActive"]),
+            badFormat: boolValue(["badFormat"]))
     }
 }

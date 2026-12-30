@@ -38,10 +38,6 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 install -m 755 "$BIN" "$APP/Contents/MacOS/XingyaoControlCenter"
 install -m 644 "$ICC" "$APP/Contents/Resources/SDC4203-EDID.icc"
 install -m 644 "Assets/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
-for res in zcperm.sh zcperm-ctl.sh local.xingyao.zcperm.plist P916F.f32; do
-  install -m 755 "Sources/XingyaoControlCenter/Resources/$res" "$APP/Contents/Resources/$res"
-done
-
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -53,11 +49,10 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleExecutable</key><string>XingyaoControlCenter</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.0</string>
-  <key>CFBundleVersion</key><string>1</string>
-  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>CFBundleShortVersionString</key><string>29.0</string>
+  <key>CFBundleVersion</key><string>29</string>
+  <key>LSMinimumSystemVersion</key><string>14.2</string>
   <key>LSUIElement</key><true/>
-  <key>NSAudioCaptureUsageDescription</key><string>用原生音效处理内置扬声器正在播放的声音。音频只在内存中处理，不录制或上传。</string>
   <key>NSHighResolutionCapable</key><true/>
 </dict>
 </plist>
@@ -65,9 +60,6 @@ PLIST
 
 codesign --force --deep --sign - "$APP"
 codesign --verify --strict "$APP"
-# amfi=0x80 下 tccd 不会弹出音频捕获授权窗口；ad-hoc 签名每次重建 cdhash 都会变，
-# 因此同步刷新用户 TCC 中 kTCCServiceAudioCapture 的允许记录（失败不阻断构建）。
-bash scripts/refresh-audio-tcc.sh "$APP" || echo "警告：未能刷新 Nahimic 音频捕获 TCC 记录，开启音效可能失败" >&2
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP" || true
 
 if [[ "${1:-}" = "--install" ]]; then

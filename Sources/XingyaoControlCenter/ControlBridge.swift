@@ -2,7 +2,7 @@ import Foundation
 import AppKit
 import CoreGraphics
 
-// MARK: - Whitelisted control surface for this exact Xingyao 14 R10 + R10.1 machine
+// MARK: - Whitelisted control surface
 
 enum BridgeError: LocalizedError {
     case denied(String)
@@ -27,18 +27,9 @@ enum ControlBridge {
     ]
 
     static let allowedValues: [String: Set<String>] = [
-        "cppc-mode":   ["auto", "epp 0", "epp 64", "epp 128", "epp 160", "epp 192", "epp 208", "epp 224", "epp 255"],
-        "cppc-boost":  ["0", "1", ""],
-        "gpu-cap":     ["auto", "race-max", "eco", "silent", "max", ""],
-        "gfxoff":      ["0", "1", ""],
-        "idle-cstate": ["auto", "0", "1", "2", "3"],
-        "irq-fence":   ["0", "1", ""],
-        "surf-sync":   ["0", "1"],
-        "vcn":         ["full", "decode", "off"],
-        "awdl":        ["on", "off", "auto"],
-        "xy101-wifi":  ["speed", "sharing", "auto"],
-        "drr": ["0", "1"],
-        "zerocopy":    ["0", "1"]
+        "gpu-cap": ["auto", "race-max", "eco", "silent", "max"],
+        "xy101-wifi": ["speed", "sharing", "auto"],
+        "drr": ["0", "1"]
     ]
 
     static var ctlIsWritable: Bool {
@@ -56,15 +47,7 @@ enum ControlBridge {
     /// otherwise asks for administrator rights with an exact, injection-free command.
     static func write(_ name: String, _ value: String, from window: NSWindow?) throws {
         guard allowedFiles.contains(name) else { throw BridgeError.invalidValue(name) }
-        if name == "repair" {
-            guard value.range(of: #"^repair-(all|vcn|wifi) [0-9]{10}$"#, options: .regularExpression) != nil else {
-                throw BridgeError.invalidValue("repair=\(value)")
-            }
-        } else {
-            guard let allowed = allowedValues[name], allowed.contains(value) else {
-                throw BridgeError.invalidValue("\(name)=\(value)")
-            }
-        }
+        guard allowedValues[name]?.contains(value) == true else { throw BridgeError.invalidValue(name) }
         let path = "\(ctlDir)/\(name)"
         if ctlIsWritable {
             do {
@@ -80,14 +63,6 @@ enum ControlBridge {
         try runAdmin(cmd, from: window)
     }
 
-    static func restoreCtlPermissions(from window: NSWindow?) throws {
-        try runAdmin("chmod 755 '\(ctlDir)'", from: window)
-    }
-
-    // MARK: Charge limit (PanelBridge PMC2 sysctl, only registered with -xychargeprobe/-xychargewrite)
-
-    /// Writes 0 or 80 to debug.xingyao_charge_limit with administrator rights, then verifies by
-    /// readback. On failure it attempts to restore the previous 0/80 policy and reports the result.
     static func applyChargeLimit(_ target: Int) throws {
         guard target == 0 || target == 80 else {
             throw BridgeError.invalidValue("charge limit=\(target)")
@@ -133,56 +108,8 @@ enum ControlBridge {
         preset == "original" ? nil : (preset == "eco" ? 60 : 120)
     }
     static func applyPreset(_ preset:String,from window:NSWindow?) throws {try policy("preset",preset)}
-    static func trialZeroCopy(from window:NSWindow?) throws {
-        try runAdmin("/bin/launchctl kickstart system/local.xingyao.zc90",from:window)
-    }
-    static func stopZeroCopy(from window:NSWindow?) throws {
-        try runAdmin("/bin/launchctl kill SIGTERM system/local.xingyao.zc90 || true; /usr/sbin/sysctl -w debug.phxfb_zerocopy=0",from:window)
-    }
-
     static func hardwareGamma(_ enabled: Bool) throws {
         try runAdmin("/Users/Shared/gpu/xy-gamma " + (enabled ? "soft" : "restore"), from: nil)
-    }
-
-    static func setPersistentZeroCopy(_ enabled: Bool) throws {
-        guard let ctl = Bundle.main.resourceURL?.appendingPathComponent("zcperm-ctl.sh"),
-              FileManager.default.fileExists(atPath: ctl.path) else {
-            throw BridgeError.failed("未找到 zcperm-ctl.sh")
-        }
-        try runAdmin("'/bin/bash' '\(escapeShell(ctl.path))' \(enabled ? "enable" : "disable")", from: nil)
-    }
-
-    // MARK: Audio HAL plugin (marker + params file install, same runAdmin channel)
-
-    /// Marker checked by the HAL plugin at coreaudiod load: while present the
-    /// plugin registers passthrough only and builds no tap.
-    static let audioHALOffMarker = "/Users/Shared/gpu/audio-hal-off"
-
-    /// Installs the staged binary-plist params file into ctl with one
-    /// administrator-authorized copy. Used only when the direct write fails
-    /// (ctl at 755); with passwordless 777 the app writes ctl directly.
-    static func installAudioParamsFile(from stagedPath: String) throws {
-        guard FileManager.default.fileExists(atPath: stagedPath) else {
-            throw BridgeError.failed("未找到已暂存的参数文件：\(stagedPath)")
-        }
-        let dest = AudioParamsStore.ctlPath
-        let cmd = "cp '\(escapeShell(stagedPath))' '\(escapeShell(dest))' && chmod 644 '\(escapeShell(dest))'"
-        try runAdmin(cmd, from: nil)
-    }
-
-    /// Emergency/manual HAL disable: write the off-marker, then restart
-    /// coreaudiod so the plugin reloads in passthrough-only mode. This is the
-    /// exact privileged call the audio watchdog and the 停用音频驱动 button share;
-    /// because it goes through runAdmin it may prompt for an administrator
-    /// password (a fully unattended variant would need a privileged helper,
-    /// which the existing infra does not provide).
-    static func disableAudioHALDriver() throws {
-        let cmd = "touch '\(escapeShell(audioHALOffMarker))' && (/usr/bin/killall coreaudiod || true)"
-        try runAdmin(cmd, from: nil)
-    }
-
-    private static func escapeShell(_ s: String) -> String {
-        s.replacingOccurrences(of: "'", with: "'\\''")
     }
 
     // MARK: Display
@@ -248,27 +175,6 @@ enum ControlBridge {
         try fm.copyItem(at: src, to: dest)
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Displays-Settings.extension")!)
     }
-
-    // MARK: Existing verified diagnostic scripts
-
-    static func openHelper(_ name: String) -> Bool {
-        let candidates = [
-            FileManager.default.homeDirectoryForCurrentUser
-                .appendingPathComponent("Desktop/780mmetal/R10.1/Hotfix/\(name)"),
-            FileManager.default.homeDirectoryForCurrentUser
-                .appendingPathComponent("Desktop/\(name)")
-        ]
-        guard let script = candidates.first(where: { FileManager.default.fileExists(atPath: $0.path) }) else {
-            return false
-        }
-        let escaped = script.path.replacingOccurrences(of: "\"", with: "\\\"")
-        let source = "tell application \"Terminal\" to do script \"bash \\\"\(escaped)\\\"\""
-        var err: NSDictionary?
-        NSAppleScript(source: source)?.executeAndReturnError(&err)
-        return err == nil
-    }
-
-    // MARK: Privileged command helper
 
     private static func runAdmin(_ command: String, from window: NSWindow?) throws {
         if !Thread.isMainThread && (UserDefaults.standard.object(forKey:LocalAdmin.key) as? Bool ?? true) {

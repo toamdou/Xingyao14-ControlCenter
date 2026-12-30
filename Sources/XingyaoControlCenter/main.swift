@@ -12,7 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let b = StatusBarController(store: s)
         self.store = s
         self.bar = b
-        s.start()
+        if ProcessInfo.processInfo.environment["XY_SNAPSHOT_DIR"] == nil { s.start() } else { s.refresh() }
         if ProcessInfo.processInfo.environment["XY_SHOW_MAIN"] == "1" {
             DispatchQueue.main.async { b.openMainWindow() }
         }

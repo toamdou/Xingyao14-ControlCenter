@@ -8,18 +8,11 @@ let package = Package(
         .executable(name: "XingyaoControlCenter", targets: ["XingyaoControlCenter"])
     ],
     targets: [
-        .target(name: "XYDSP", linkerSettings: [.linkedFramework("CoreAudio"), .linkedFramework("Accelerate")]),
         .executableTarget(
             name: "XingyaoControlCenter",
-            dependencies: ["XYDSP"],
             path: "Sources/XingyaoControlCenter",
-            resources: [
-                .copy("Resources/SDC4203-EDID.icc"),
-                .copy("Resources/P916F.f32"),
-                .copy("Resources/zcperm.sh"),
-                .copy("Resources/zcperm-ctl.sh"),
-                .copy("Resources/local.xingyao.zcperm.plist")
-            ]
+            exclude: ["Resources/P916F.f32", "Resources/zcperm.sh", "Resources/zcperm-ctl.sh", "Resources/local.xingyao.zcperm.plist"],
+            resources: [.copy("Resources/SDC4203-EDID.icc")]
         )
     ]
 )
