@@ -37,8 +37,25 @@ struct HealthItem: Identifiable {
 }
 
 /// Tailored to Xingyao 14 R10 / R10.1: no fake S0i3 green light, no RADV check.
+private let launchEnvironment: [HealthItem] = {
+    let fm = FileManager.default
+    let tool = Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/Runtime/bin/python3.13")
+    let p = Process()
+    p.executableURL = tool
+    p.arguments = ["-ISB", "-c", "import fcntl, tempfile, subprocess, math, pathlib"]
+    var ready = false
+    do { try p.run(); p.waitUntilExit(); ready = p.terminationStatus == 0 } catch {}
+    let dependencies = [("调度服务", "/Users/Shared/gpu/r20-policy.py"), ("音效 HAL", "/Library/Audio/Plug-Ins/HAL/XingyaoAudio.driver"), ("电池桥", "/Library/PrivilegedHelperTools/local.xingyao.battery"), ("指纹服务", "/usr/local/libexec/ntidd"), ("780M 驱动", "/Library/Extensions/PhxAccel.kext")]
+    var result = [HealthItem(level:ready ? .ok : .warn, text:ready ? "内置调度环境可用" : "内置调度环境缺失，请恢复完整控制中心")]
+    for (name, path) in dependencies {
+        let found = fm.fileExists(atPath:path)
+        result.append(HealthItem(level:found ? .ok : .warn,text:name + (found ? " · 已安装" : " · 未安装，对应功能不可用")))
+    }
+    return result
+}()
+
 func evaluateHealth(_ t: Telemetry) -> [HealthItem] {
-    var items: [HealthItem] = []
+    var items: [HealthItem] = launchEnvironment
 
     if t.hangKills > 0 || t.gcFaultHex != "0x0" || t.vmNoMem > 0 || t.vmNoRes > 0 {
         items.append(HealthItem(level: .error,
@@ -167,6 +184,7 @@ final class TelemetryStore: ObservableObject {
             DispatchQueue.main.async {
                 self.inFlight = false
                 self.telemetry = snap
+                self.followPanel()
                 self.updateGentle()
                 self.healthItems = items
                 self.worstLevel = worst
@@ -204,30 +222,68 @@ final class TelemetryStore: ObservableObject {
         }
     }
 
+    @Published var panelPolicy = PanelPolicy(rawValue: UserDefaults.standard.string(forKey:"xyPanelPolicy") ?? "") ?? .manual {
+        didSet { UserDefaults.standard.set(panelPolicy.rawValue,forKey:"xyPanelPolicy"); lastPanelTarget = 0 }
+    }
+    private var lastPanelTarget = 0.0
+    private func followPanel() {
+        guard panelPolicy != .manual, drrRequest == nil, telemetry.drrOn == false, telemetry.battPresent,
+              let id = Screens.panel, CGDisplayIsActive(id) != 0, CGDisplayIsAsleep(id) == 0,
+              let current = CGDisplayCopyDisplayMode(id), !FileManager.default.fileExists(atPath:"/var/db/phxboot.pending"), !FileManager.default.fileExists(atPath:"/var/db/vcnboot.pending") else { lastPanelTarget=0;return }
+        let busy = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType:CGEventType(rawValue: UInt32.max) ?? .keyDown) < 5
+        let hz = (panelPolicy == .supply ? telemetry.battExternal : busy) ? 120.0 : 60.0
+        guard hz != lastPanelTarget else { return }; lastPanelTarget=hz
+        if abs(current.refreshRate-hz)>1 && !ControlBridge.setRefreshRate(hz,display:id,temporary:true) { say("当前分辨率无法切换指定刷新率") }
+    }
     @Published var drrRequest: Bool?
+    @Published var drrProgress = ""
     func requestDRR(_ enabled: Bool) {
         guard drrRequest == nil else { return }
+        if enabled { panelPolicy = .manual }
+        drrProgress = "正在保存 DRR 设置…"
         drrRequest = enabled
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            var message = "DRR 未确认，请检查电源管理服务"
             do {
                 try ControlBridge.write("drr", enabled ? "1" : "0", from: nil)
-                for _ in 0..<60 {
-                    if sysctlInt("debug.phxfb_drr") == (enabled ? 1 : 0) && (!enabled || (sysctlInt("debug.phxfb_drr_auto") == 1 && sysctlInt("debug.phxfb_drr_hz") == 0)) {
-                        message = enabled ? "DRR 自动调节已开启" : "DRR 已关闭"
-                        break
-                    }
-                    Thread.sleep(forTimeInterval: 0.25)
-                }
-            } catch { message = error.localizedDescription }
-            let result = message
+                self?.confirmDRR(DRRConfirmation(enabled, at: ProcessInfo.processInfo.systemUptime))
+            } catch { self?.finishDRR(error.localizedDescription) }
+        }
+    }
+
+    private func confirmDRR(_ request: DRRConfirmation) {
+        var next = request
+        let fm = FileManager.default
+        let pending = fm.fileExists(atPath: "/var/db/phxboot.pending") || fm.fileExists(atPath: "/var/db/vcnboot.pending")
+        let phase = next.check(now: ProcessInfo.processInfo.systemUptime, pending: pending,
+            disabled: fm.fileExists(atPath: "/Users/Shared/gpu/phxboot-off") || fm.fileExists(atPath: "/Users/Shared/gpu/cppc-off"),
+            saved: ControlBridge.read("drr"), enabled: sysctlInt("debug.phxfb_drr"),
+            automatic: sysctlInt("debug.phxfb_drr_auto"), overrideHz: sysctlInt("debug.phxfb_drr_hz"))
+        switch phase {
+        case .boot, .waiting:
+            let text = phase == .boot ? "设置已保存，启动保护结束后自动应用" : "设置已保存，正在等待驱动确认…"
             DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                self.telemetry.drrOn = sysctlInt("debug.phxfb_drr").map { $0 == 1 }
-                self.drrRequest = nil
-                self.say(result)
-                self.refresh()
+                if self?.drrProgress != text { self?.drrProgress = text }
             }
+            let snapshot = next
+            pollQueue.asyncAfter(deadline: .now() + (phase == .boot ? 3.0 : 1.0)) { [weak self] in
+                self?.confirmDRR(snapshot)
+            }
+        case .confirmed: finishDRR(request.requested ? "DRR 自动调节已开启" : "DRR 已关闭")
+        case .replaced: finishDRR("DRR 设置已被其他操作更改")
+        case .blocked: finishDRR("设置已保存，图形或电源服务已停用")
+        case .expired: finishDRR("设置已保存，驱动尚未确认，请检查启动保护和电源服务")
+        }
+    }
+
+    private func finishDRR(_ message: String) {
+        let actual = sysctlInt("debug.phxfb_drr").map { $0 == 1 }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.telemetry.drrOn = actual
+            self.drrRequest = nil
+            self.drrProgress = ""
+            self.say(message)
+            self.refresh()
         }
     }
 
@@ -258,7 +314,7 @@ final class TelemetryStore: ObservableObject {
             defer { DispatchQueue.main.async { self.busy = false } }
             do {
                 try ControlBridge.applyPreset(preset, from: nil)
-                if let hz = ControlBridge.refreshRate(forPreset: preset) {
+                if sysctlInt("debug.phxfb_drr") == 0, let hz = ControlBridge.refreshRate(forPreset: preset) {
                     if !ControlBridge.setRefreshRate(hz) { self.say("已保存电源策略，刷新率切换未确认"); self.refresh(); return }
                 }
                 let label = ["eco": "超级续航", "balanced": "智能均衡", "perf": "满血性能", "original": "原厂"][preset] ?? preset

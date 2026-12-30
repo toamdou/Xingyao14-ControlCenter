@@ -460,8 +460,14 @@ struct DisplayCard: View {
                             store.requestDRR(enabled)
                         })).toggleStyle(.switch).disabled(t.drrOn == nil || store.drrRequest != nil)
                     }
-                    Text(store.drrRequest != nil ? "正在应用，等待驱动确认…" : (t.drrOn == nil ? "驱动未提供 DRR 接口" : t.drrDetail))
+                    Text(store.drrRequest != nil ? store.drrProgress : (t.drrOn == nil ? "驱动未提供 DRR 接口" : t.drrDetail))
                         .font(.caption).foregroundStyle(XYTheme.textSecondary)
+                    Picker("系统刷新率",selection:$store.panelPolicy) {
+                        ForEach(PanelPolicy.allCases,id: \.self) { Text($0.rawValue).tag($0) }
+                    }.disabled(t.drrOn != false || store.drrRequest != nil)
+                    ExternalControls(apply:{ port,key,value in
+                        store.run("外屏已确认") { try ControlBridge.external(port,key,value) }
+                    },report:{ store.say($0) })
                     SettingRow(label: "硬件 Gamma") {
                         Button("提亮暗部") { store.run("已验证硬件曲线") { try ControlBridge.hardwareGamma(true) } }
                         Button("恢复线性") { store.run("已恢复线性曲线") { try ControlBridge.hardwareGamma(false) } }
@@ -564,6 +570,8 @@ struct DisplayCard: View {
     // MARK: Actions
 
     private func setHz(_ hz: Double) {
+        guard t.drrOn == false && store.drrRequest == nil else { store.say("请先关闭硬件 DRR");return }
+        store.panelPolicy = .manual
         if ControlBridge.setRefreshRate(hz) {
             store.say("已请求 \(Int(hz)) Hz，请确认面板实际刷新率")
             store.refresh()

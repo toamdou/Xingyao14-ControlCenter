@@ -103,10 +103,17 @@ enum ControlBridge {
         throw BridgeError.failed("\(reason)；原策略为其他值（\(before)），未自动改写，请检查 debug.xingyao_charge_status")
     }
 
+    static func powerAction(_ key: String, _ value: String) throws {
+        let valid = ["press":["sleep","display"], "close":["system","sleep","display"], "open":["assist","system"]]
+        guard valid[key]?.contains(value) == true else { throw BridgeError.invalidValue(key) }
+        try runAdmin("/Users/Shared/gpu/xywake --action \(key) \(value)", from:nil)
+    }
     static func policy(_ kind:String,_ value:String) throws {
         let choices=["ecore":["auto","0","1","2","2-eco","2-nom"],"clpc":["auto","eco","sprint","off","1","0"],"choose":["auto","off","1","0"],"sleep":["board","media","safe"],"preset":["balanced","eco","perf","original"]]
         guard choices[kind]?.contains(value)==true else {throw BridgeError.invalidValue(kind)}
-        try runAdmin("/usr/bin/python3 -IB /Users/Shared/gpu/r20-policy.py \(kind) \(value)",from:nil)
+        let tool = "/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/bin/python3.13"
+        guard FileManager.default.isExecutableFile(atPath:tool) else { throw BridgeError.invalidValue("请恢复完整离线控制中心") }
+        try runAdmin("\(tool) -ISB /Users/Shared/gpu/r20-policy.py \(kind) \(value)",from:nil)
     }
     static func refreshRate(forPreset preset:String)->Double? {
         preset == "original" ? nil : (preset == "eco" ? 60 : 120)
@@ -119,15 +126,19 @@ enum ControlBridge {
     // MARK: Display
 
     @discardableResult
-    static func setRefreshRate(_ targetHz: Double) -> Bool {
-        let did = CGMainDisplayID()
+    static func external(_ port:String,_ key:String,_ value:Int) throws {
+        guard ["hdmi","dp","dp2"].contains(port), ["brightness","volume"].contains(key), (0...100).contains(value) else { throw BridgeError.invalidValue(port) }
+        try runAdmin("/Users/Shared/gpu/xyctl display \(port) \(key) \(value)",from:nil)
+    }
+    static func setRefreshRate(_ targetHz: Double, display:CGDirectDisplayID? = nil, temporary:Bool = false) -> Bool {
+        guard let did = display ?? Screens.panel, CGDisplayIsOnline(did) != 0, CGDisplayIsAsleep(did) == 0 else { return false }
         guard let cur = CGDisplayCopyDisplayMode(did) else { return false }
         let opts: CFDictionary = [kCGDisplayShowDuplicateLowResolutionModes as String: kCFBooleanTrue!] as CFDictionary
         guard let modes = CGDisplayCopyAllDisplayModes(did, opts) as? [CGDisplayMode] else { return false }
         var best: CGDisplayMode?
         var bestDiff = Double.greatestFiniteMagnitude
         for m in modes {
-            if m.width == cur.width && m.height == cur.height &&
+            if m.isUsableForDesktopGUI() && m.width == cur.width && m.height == cur.height &&
                m.pixelWidth == cur.pixelWidth && m.pixelHeight == cur.pixelHeight {
                 let diff = abs(m.refreshRate - targetHz)
                 if diff < bestDiff && diff < 2.0 {
@@ -143,7 +154,7 @@ enum ControlBridge {
             CGCancelDisplayConfiguration(cfg)
             return false
         }
-        if CGCompleteDisplayConfiguration(cfg, .permanently) != .success {
+        if CGCompleteDisplayConfiguration(cfg, temporary ? .forSession : .permanently) != .success {
             CGCancelDisplayConfiguration(cfg)
             return false
         }

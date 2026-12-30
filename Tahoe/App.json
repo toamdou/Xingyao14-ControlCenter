@@ -3,20 +3,61 @@
     "App"
   ],
   "files": {
-    "App/Applications/XingyaoControlCenter.app/Contents/Info.plist": "934a7a7cc22da309477b4cd1d4238d4dfac459737b06b5a8c488b95520a0baf9",
-    "App/Applications/XingyaoControlCenter.app/Contents/MacOS/XingyaoControlCenter": "df0404ee498f5a083e9b4d29cf0cf73d129862139cdf55408066c8543af53058",
+    "App/Applications/XingyaoControlCenter.app/Contents/Info.plist": "8f4df7ae7937161be31265d6190cfab8b968f0de2e258d257052621ba09407da",
+    "App/Applications/XingyaoControlCenter.app/Contents/MacOS/XingyaoControlCenter": "67bb3322b6065c4f82e2fdc39f1896a77c42604efcec392da1f36ad432a1d439",
     "App/Applications/XingyaoControlCenter.app/Contents/Resources/AppIcon.icns": "979c8c25f46f8788008339a2e13298080bd36a6a467ba9488979cbddd61060ad",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/NOTICE.txt": "47edb4afeeda845c6b853a8255242196ac856f1e62ef888d14035913ef406958",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/bin/python3.13": "e980a76cc6ff378df352d8911870f8f143a7e09f3a2217f9f70de1d8b9d08de3",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/lib/python3.13/LICENSE.txt": "78b12c3a81360b357002334f0e70ea0e92eebf7a9b358805c03c48484945f3bb",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/lib/python3.13/lib-dynload/_bisect.cpython-313-darwin.so": "0d8ceb591c650d94750434d1bc39cd8e14c0a232d0f7b879814a43ef8b298a84",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/lib/python3.13/lib-dynload/_blake2.cpython-313-darwin.so": "58a6b8ac89c4b5bbd2421c2170188b0312eb3a9593159b04bbc93936a106880a",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/lib/python3.13/lib-dynload/_bz2.cpython-313-darwin.so": "44cfc49327c709cd91d13d9239bf97cbf1dbeb1aba230b4ccdcd776c11d5f930",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/lib/python3.13/lib-dynload/_contextvars.cpython-313-darwin.so": "e019c8453e8a36877c662b91977bf6273b4f7943e04ec27224d642b794e8d964",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/lib/python3.13/lib-dynload/_csv.cpython-313-darwin.so": "d4fd4ffe1b88e3c2dbe5425885cde971ba145ce686dbf8def364c7413ed24efe",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/lib/python3.13/lib-dynload/_datetime.cpython-313-darwin.so": "324134920a75e9bcb2c1063d9cb0a9e4a90169d7743be0db0427fa697c0c57a5",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/lib/python3.13/lib-dynload/_decimal.cpython-313-darwin.so": "5bf6ea131b3516791b1f99f8e67ebbeebd6c193b16e4433b3017362f59c60125",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/lib/python3.13/lib-dynload/_elementtree.cpython-313-darwin.so": "4176cc3632b7499dec0d4c5b29534ca46aff29216b5b5368c4273cdad8627330",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/lib/python3.13/lib-dynload/_heapq.cpython-313-darwin.so": "53c2416f031f6ed90ea820e432e1f0b13f097306daee37b55568db8cef6cfa45",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/lib/python3.13/lib-dynload/_json.cpython-313-darwin.so": "4fc8d2a31157aa4c1f6878180366916f8c017f06ccbc4efab7b13425b4dd7e97",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/lib/python3.13/lib-dynload/_lzma.cpython-313-darwin.so": "ebb6d6351e922542a9d589e0b57cca8e83d71804526c24afc3f241de975771ee",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/lib/python3.13/lib-dynload/_md5.cpython-313-darwin.so": "b6710a8ecbadc8e533555d8a3ac4d094811ba8d98dc3a6918ac5c6867ad0db3e",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/lib/python3.13/lib-dynload/_multibytecodec.cpython-313-darwin.so": "8b926446fcc580754e3a3f5628aabd25dbfd722e919feca7b47cf5403c49c56b",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/lib/python3.13/lib-dynload/_opcode.cpython-313-darwin.so": "32d6f39b8738c68473127cb81d091930da1c6a1682a84927093fd31727cff0ca",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/lib/python3.13/lib-dynload/_pickle.cpython-313-darwin.so": "a48c57a1884818bdf73cfedf8bd84ec2a5b88a06469b920b5262f32b9205a8cb",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/lib/python3.13/lib-dynload/_posixsubprocess.cpython-313-darwin.so": "37d18aea3743532dde5294f8113b018125f34ef5b9ae7bd6183c044d883486ad",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/lib/python3.13/lib-dynload/_random.cpython-313-darwin.so": "27cbda1a3934c53c3f05fd4997eaa2946a068fd714fa583a42644add20592ad8",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/lib/python3.13/lib-dynload/_sha1.cpython-313-darwin.so": "38018f22bf194ae6bddf7902f2901a4d28280ebe050aedf8cef6267ffa3235b8",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/lib/python3.13/lib-dynload/_sha2.cpython-313-darwin.so": "b75721f9cafb37bb8c80ddbeb1711b5599e5d4f61504381a9bcedf593b28fd33",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/lib/python3.13/lib-dynload/_sha3.cpython-313-darwin.so": "68215c785b5203d61904352b91410159f7b2d0178772a490d24ac363f0e02a2d",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/lib/python3.13/lib-dynload/_struct.cpython-313-darwin.so": "60ac6188a4b9f14829d65139adde4d285283ee4fb3d6c500578f461d917061e9",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/lib/python3.13/lib-dynload/_uuid.cpython-313-darwin.so": "4e7b04af2361788d843ce5ef452eaa1a30ca07b7378f8193b0561ea600f4d563",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/lib/python3.13/lib-dynload/array.cpython-313-darwin.so": "e6dfa18887f3f58a0cf62319f3d4e6f2dead18da71f367a0d549889d03b786d7",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/lib/python3.13/lib-dynload/binascii.cpython-313-darwin.so": "ec3b87a5851638bff129f06c7ffdb98197e72a59a47c25609dc935060368c78a",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/lib/python3.13/lib-dynload/fcntl.cpython-313-darwin.so": "3b83c91d65ec723ce08f43ea23ceb6edeaa12b51caf17706021d8122b83e59d3",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/lib/python3.13/lib-dynload/grp.cpython-313-darwin.so": "410a29735be6e2d296269f72c02ff4c13c9961d9f33075f5be7871e26b6b5d10",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/lib/python3.13/lib-dynload/math.cpython-313-darwin.so": "ee04a15a51d45e3a78200f1f3cb31c81517455c4a8f55ba5cb9202b404c8f9ef",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/lib/python3.13/lib-dynload/pyexpat.cpython-313-darwin.so": "c10994f98b72c7c974e5f46be5fb74548727ef0785afeaf88401dd32b19c06ea",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/lib/python3.13/lib-dynload/resource.cpython-313-darwin.so": "460ca0e52786236c82752ac9787c133a4b57d65885bb18d84e8b857a0486f2c0",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/lib/python3.13/lib-dynload/select.cpython-313-darwin.so": "8278f7c37e268879465158e8c7f95b72d1ef0d6c7e82d3b346f1b3b1d16c0f36",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/lib/python3.13/lib-dynload/termios.cpython-313-darwin.so": "df8b47d17de3255bdda6e95980d4ebc53a48000417a506b3b6e14bb82dc57652",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/lib/python3.13/lib-dynload/unicodedata.cpython-313-darwin.so": "333e15f5e3d71c1fe12657b7c14ff7769f3bc0edd22a9b066217b930eb86050a",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/lib/python3.13/lib-dynload/zlib.cpython-313-darwin.so": "869e7b9a10dbc8ec4bf73638111d706b41db4c99ebf754f337aa3ee8aeeb2836",
+    "App/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/lib/python313.zip": "4f315ce3563fb152b5710cbb756b28241b140f60e87d74e97c8bb556f5a8df22",
     "App/Applications/XingyaoControlCenter.app/Contents/Resources/SDC4203-EDID.icc": "44a9bcd068518cc81db4c1e1f3f5a38f5cecb347efbe3a6ea1fe5b8ec2bf96c2",
-    "App/Applications/XingyaoControlCenter.app/Contents/_CodeSignature/CodeResources": "ada300d1d243cd3181acefd43b74f4d7b80910940d2470e5c87096e3379d8b6c"
+    "App/Applications/XingyaoControlCenter.app/Contents/_CodeSignature/CodeResources": "b87aadcd3a2c39cef6817ba9b7ebd6f73fca6dc6455e8dcfd81acd44fcbf5d19"
   },
-  "opencore": [
-    "5af6acdaabdf02f8727fd3ee2aac3ae8388f4059ce939970e167a503d12aa82a",
-    "9ef21f9d846a992c030fa5858736a6d9efa70a3b4ad88b8d747338bb457b14d4"
+  "kind": "App",
+  "operations": [
+    {
+      "dest": "/Applications/XingyaoControlCenter.app",
+      "mode": "copy",
+      "source": "App/Applications/XingyaoControlCenter.app"
+    }
   ],
   "release": "1.0",
   "tools": {
-    "Install.command": "dd389ee1f4358de0addfbe8fb6ffb3c4028f893454b70f21e84cabdac189310d",
-    "install.py": "72b7f2c704a1bd2b44870e3b9c22b6c5677f8610e49a5133d6d65fce8800bd76",
+    "Install.command": "a0bbd0118b162ecc720708ae4ca84c4b7080dfd75e760ee361dd1a43bdfa6d23",
+    "XingyaoInstaller": "4a757e603f8fe0095734eee533b8a5c1c97549436bf5f8b62bbbfa95dcff4813",
     "macserial": "43cc5c78d663074de30e306627fa31836db6c92d542c06b33b9e3acdd1106cab",
     "ocvalidate": "c76f907d5caad299889a2314ae68f03cd8538ad53f65a3c2c7c95ae0d0bb0b38"
   }

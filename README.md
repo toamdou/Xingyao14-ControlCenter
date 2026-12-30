@@ -1,8 +1,8 @@
-# 星耀 14 控制中心 R37
+# 星耀 14 控制中心 R47
 
-[下载 控制中心 37.0 ZIP](https://github.com/toamdou/Xingyao14-ControlCenter/releases/download/1.0/Xingyao14-App-1.0.zip) · [安装与回退](Tahoe/README.md) · [星耀整机索引](https://github.com/toamdou/xingyao14-macos-tahoe)
+[控制中心离线包](https://github.com/toamdou/Xingyao14-ControlCenter/releases/download/1.0/Xingyao14-App-R48-Offline-1.0.zip) · [安装与回退](Tahoe/README.md) · [整机索引](https://github.com/toamdou/xingyao14-macos-tahoe)
 
-仓库根目录 `Install.command` 下载并核对固定版本。离线安装请解压 Release 中的 ZIP，运行包内 `Install.command`。
+R47 支持分屏刷新率、供电和交互策略、DDC 控制。启动后自动检查各组件。
 
 点击菜单栏查看功率曲线、温度、频率、电池及无线状态，切换节能、均衡、性能场景，或直接前往相应页面。右键可打开主窗口或退出。主窗口默认显示总览仪表盘。接电时，弹窗、侧栏和总览分别展示 APU 功耗和电池充电功率。电池功率取电池端电压与瞬时电流的乘积，瞬时电流缺失时采用平均电流。接电时若电池仍在供电则显示放电功率。
 
