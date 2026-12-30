@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
 import AppKit
-
+import CoreAudio
 
 enum StatusBarStyle: String, CaseIterable, Identifiable {
     case powerBattery = "功率 + 电量"
@@ -14,6 +14,20 @@ enum StatusBarStyle: String, CaseIterable, Identifiable {
 
 enum HealthLevel: Int {
     case ok = 0, warn = 1, error = 2
+    var color: Color {
+        switch self {
+        case .ok: return XYTheme.mint
+        case .warn: return XYTheme.amber
+        case .error: return XYTheme.coral
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .ok: return "checkmark.circle.fill"
+        case .warn: return "exclamationmark.triangle.fill"
+        case .error: return "xmark.octagon.fill"
+        }
+    }
 }
 
 struct HealthItem: Identifiable {
@@ -22,19 +36,61 @@ struct HealthItem: Identifiable {
     let text: String
 }
 
+/// Tailored to Xingyao 14 R10 / R10.1: no fake S0i3 green light, no RADV check.
 func evaluateHealth(_ t: Telemetry) -> [HealthItem] {
     var items: [HealthItem] = []
+
     if t.hangKills > 0 || t.gcFaultHex != "0x0" || t.vmNoMem > 0 || t.vmNoRes > 0 {
-        items.append(HealthItem(level: .error, text: "图形驱动记录到异常"))
+        items.append(HealthItem(level: .error,
+            text: "GPU 内核：卡死恢复 \(t.hangKills) · Fault \(t.gcFaultHex) · 显存异常 \(t.vmNoMem + t.vmNoRes)"))
+    } else {
+        items.append(HealthItem(level: .ok, text: "GPU 内核稳定：0 卡死 · 0 VM Fault"))
     }
-    if t.zcFaults > 0 || t.lab.zcOff {
-        items.append(HealthItem(level: .warn, text: "零拷贝已停用，当前使用兼容送显"))
+
+    if t.lab.values["phxs0ix_sleeps",default:0]>0 && t.lab.values["phxs0ix_s0i3_last_us"]==0 {
+        items.append(HealthItem(level:.warn,text:"上次睡眠无 S0i3 驻留 · \(t.lab.blockers)"))
     }
-    if t.vcnStuck > 0 || t.mmvmFault != "0x0" || t.lab.mediaGuard {
-        items.append(HealthItem(level: .error, text: "视频加速需要检查"))
+    if t.zcFaults > 0 {
+        items.append(HealthItem(level: .error, text: "送显：零拷贝异常 \(t.zcFaults) 次（请检查是否已回退 SSE）"))
+    } else if t.iopOk > 0 {
+        items.append(HealthItem(level: .ok, text: "送显累计 \(t.iopOk) 帧 · \(t.zcMode)"))
+    } else {
+        items.append(HealthItem(level: .warn, text: "送显：尚未收到 FrameBuffer 送显计数"))
     }
-    if t.lab.disabled || (t.lab.values["phxs0ix_sleeps", default: 0] > 0 && t.lab.values["phxs0ix_s0i3_last_us"] == 0) {
-        items.append(HealthItem(level: .warn, text: t.lab.sleepState))
+
+    if t.vcnUp == 0 {
+        items.append(HealthItem(level: .error, text: t.lab.mediaGuard ? "VCN 受保护停用，检查唤醒队列记录" : "VCN 硬解未拉起"))
+    } else if t.vcnStuck > 0 || t.mmvmFault != "0x0" {
+        items.append(HealthItem(level: .error, text: "VCN 异常：卡死 \(t.vcnStuck) · MMHUB \(t.mmvmFault)"))
+    } else if t.vcnAv1Cap == 0 {
+        items.append(HealthItem(level: .warn, text: "VCN 已起，但 AV1 能力未开放"))
+    } else {
+        items.append(HealthItem(level: .ok,
+            text: "VCN 就绪 · AV1/H.264/HEVC/VP9 · 提交 \(t.vcnSubmits) 次"))
+    }
+
+    if t.cppcSupported == 1 && t.epp >= 0 {
+        items.append(HealthItem(level: .ok,
+            text: "\(t.lab.scheduler) · 就绪 \(t.lab.ready)/16\(t.lowPowerMode ? "（低功耗模式）" : "")"))
+    } else {
+        items.append(HealthItem(level: .warn, text: "CPPC 不可用或读回失败"))
+    }
+
+    if !t.wifiUp {
+        items.append(HealthItem(level: .warn, text: "Wi-Fi (en0) 未开启"))
+    } else if t.awdlUp {
+        items.append(HealthItem(level: .ok, text: "Wi-Fi 正常 · AirDrop/awdl0 已开"))
+    } else if t.xyWifi == "speed" || t.awdlPolicy == "off" {
+        items.append(HealthItem(level: .ok, text: "Wi-Fi 正常 · AWDL 按 \(t.xyWifi == "speed" ? "speed" : "off") 策略关闭"))
+    } else {
+        items.append(HealthItem(level: .warn, text: "Wi-Fi 正常 · awdl0 未激活"))
+    }
+
+    if t.s0ixReady == 1 {
+        items.append(HealthItem(level: t.lab.disabled || t.lab.masks != t.lab.expected ? .warn : .ok,
+            text: "运行时空闲 C-state=\(t.idleCstate) · C3 \(Int(t.c3Pct))% · \(t.lab.sleepState)"))
+    } else {
+        items.append(HealthItem(level: .warn, text: "PhxS0ix 运行时空闲未就绪"))
     }
     return items
 }
@@ -47,7 +103,7 @@ final class TelemetryStore: ObservableObject {
     }
     private func updateGentle() {
         let v = telemetry.lab.values
-        let allowed = gentleEnabled && telemetry.battPresent && !telemetry.battExternal &&
+        let allowed = ProcessInfo.processInfo.environment["XY_SNAPSHOT_DIR"] == nil && gentleEnabled && telemetry.battPresent && !telemetry.battExternal &&
             v["phxs0ix_clpc_ac"] == 0 && v["phxs0ix_clpc"] == 2 && v["phxs0ix_choose_cpu"] == 2 &&
             (v["phxs0ix_ecore_cnt"] ?? 0) > 0 && telemetry.lab.ready == "16"
         gentle.setEnabled(allowed)
@@ -56,21 +112,22 @@ final class TelemetryStore: ObservableObject {
         gentleCount = gentle.cagedAppCount
     }
     @Published var telemetry = Telemetry()
+    @Published var powerHistory: [Double] = Array(repeating: 0, count: 40)
+    @Published var tempHistory: [Double] = Array(repeating: 0, count: 40)
     @Published var healthItems: [HealthItem] = []
     @Published var worstLevel: HealthLevel = .ok
-    @Published var style = StatusBarStyle(rawValue: UserDefaults.standard.string(forKey: "menuStyle") ?? "") ?? .powerBattery {
-        didSet { UserDefaults.standard.set(style.rawValue, forKey: "menuStyle") }
-    }
+    @Published var style = StatusBarStyle(rawValue: UserDefaults.standard.string(forKey:"xyMenuStyle") ?? "") ?? .powerBattery { didSet { UserDefaults.standard.set(style.rawValue, forKey:"xyMenuStyle") } }
     @Published var toast: String = ""
+    @Published var passwordlessHint: String = ""
     @Published var busy = false
-    let sound = SpeakerController()
-
+    let sound = SpeakerController(preview: ProcessInfo.processInfo.environment["XY_SNAPSHOT_DIR"] != nil)
     private let collector = TelemetryCollector()
     private let pollQueue = DispatchQueue(label: "local.xingyao.cc.poll", qos: .utility)
     private var timer: Timer?
     private var toastWork: DispatchWorkItem?
     private var inFlight = false
 
+    var ctlWritable: Bool { ControlBridge.ctlIsWritable }
 
     func start() {
         sound.poll()
@@ -81,6 +138,7 @@ final class TelemetryStore: ObservableObject {
             if CGDisplayIsAsleep(CGMainDisplayID()) == 0 { self.refresh() }
         }
         timer?.tolerance = 0.35
+        passwordlessHint = ctlWritable ? "免密写入已开启" : "当前写入需管理员授权"
     }
 
     func stop() {
@@ -92,6 +150,7 @@ final class TelemetryStore: ObservableObject {
 
     /// All sysctl / IOKit / file reads happen off the main thread.
     func refresh() {
+        guard Thread.isMainThread else { DispatchQueue.main.async { [weak self] in self?.refresh() }; return }
         guard !inFlight else { return }
         inFlight = true
         pollQueue.async { [weak self] in
@@ -99,12 +158,18 @@ final class TelemetryStore: ObservableObject {
             let snap = self.collector.collect()
             let items = evaluateHealth(snap)
             let worst = items.map(\.level).max(by: { $0.rawValue < $1.rawValue }) ?? .ok
+            let writable = ControlBridge.ctlIsWritable
             DispatchQueue.main.async {
                 self.inFlight = false
                 self.telemetry = snap
                 self.updateGentle()
                 self.healthItems = items
                 self.worstLevel = worst
+                self.passwordlessHint = writable ? "免密写入已开启" : "当前写入需管理员授权"
+                self.powerHistory.append(snap.liveWatts)
+                if self.powerHistory.count > 40 { self.powerHistory.removeFirst(self.powerHistory.count - 40) }
+                self.tempHistory.append(snap.gfxTemp)
+                if self.tempHistory.count > 40 { self.tempHistory.removeFirst(self.tempHistory.count - 40) }
             }
         }
     }
@@ -120,6 +185,7 @@ final class TelemetryStore: ObservableObject {
     }
 
     func run(_ label: String, _ body: @escaping () throws -> Void) {
+        guard !busy else { return }
         busy = true
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             defer { DispatchQueue.main.async { self?.busy = false } }
@@ -168,7 +234,9 @@ final class TelemetryStore: ObservableObject {
         guard limit == 0 || limit == 80 else { return }
         let enabling = limit == 80
         let title = enabling ? "开启 80% 充电上限" : "恢复 100% 充电"
-        let message = enabling ? "电量达到 80% 后将暂停充电。" : "电池将可以充至 100%。"
+        let message = enabling
+            ? "将把 debug.xingyao_charge_limit 设为 80，让电池充电停在 80% 左右以减缓老化。需要管理员授权，驱动仅接受 0 或 80，写入后会回读校验；失败会尝试恢复原策略。"
+            : "将把 debug.xingyao_charge_limit 设为 0，取消 80% 上限并允许充满。需要管理员授权，写入后会回读校验。"
         confirm(title, message) {
             self.run(enabling ? "已设置 80% 充电上限" : "已恢复 100% 充电") {
                 try ControlBridge.applyChargeLimit(limit)
@@ -186,10 +254,10 @@ final class TelemetryStore: ObservableObject {
             do {
                 try ControlBridge.applyPreset(preset, from: nil)
                 if let hz = ControlBridge.refreshRate(forPreset: preset) {
-                    _ = ControlBridge.setRefreshRate(hz)
+                    if !ControlBridge.setRefreshRate(hz) { self.say("已保存电源策略，刷新率切换未确认"); self.refresh(); return }
                 }
-                let label = ["eco": "节能", "balanced": "均衡", "perf": "性能", "original": "原厂"][preset] ?? preset
-                self.say("已切换到\(label)模式")
+                let label = ["eco": "超级续航", "balanced": "智能均衡", "perf": "满血性能", "original": "原厂"][preset] ?? preset
+                self.say("已保存\(label)预设，等待实际读数")
                 self.refresh()
             } catch {
                 self.say(error.localizedDescription)

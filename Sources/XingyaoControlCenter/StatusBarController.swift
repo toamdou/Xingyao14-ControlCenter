@@ -20,7 +20,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
     }
 
     private func setupMenu() {
-        let open = NSMenuItem(title: "打开控制中心", action: #selector(openMainWindow), keyEquivalent: "")
+        let open = NSMenuItem(title: "打开主界面", action: #selector(openMainWindow), keyEquivalent: "")
         open.target = self
         contextMenu.addItem(open)
         contextMenu.addItem(.separator())
@@ -50,7 +50,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
         popover.animates = true
         popover.delegate = self
         // Appearance is inherited from the system so the panel follows light/dark switches live.
-        popover.contentSize = NSSize(width: 320, height: 224)
+        popover.contentSize = NSSize(width: 364, height: 454)
     }
 
     private func bind() {
@@ -69,7 +69,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
         guard let button = statusItem.button else { return }
         let watts = String(format: "%.1fW", t.liveWatts)
         let temp = Int(round(t.gfxTemp > 0 ? t.gfxTemp : t.socTemp))
-        let warn = store.worstLevel == .error ? " !" : ""
+        let warn = store.worstLevel == .ok ? "" : (store.worstLevel == .error ? " ⛔" : " ⚠️")
         let title: String
         let imagePosition: NSControl.ImagePosition
         switch style {
@@ -93,7 +93,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
         // display; only touch AppKit when the rendered text or layout actually changed.
         if button.imagePosition != imagePosition { button.imagePosition = imagePosition }
         if button.title != title { button.title = title }
-        let tooltip = "星耀 14 · \(t.battPct)% · \(t.battExternal ? "接电" : "电池")"
+        let tooltip = "EPP \(t.epp) · GFX \(t.gfxClk) MHz / \(t.effectiveGpuCap) · GPU \(Int(t.gfxTemp))°C · SoC \(Int(t.socTemp))°C · \(t.battPct)% \(t.battExternal ? "接电" : "电池") \(t.battCharging ? "充电中" : "") · 左键展开 / 右键菜单"
         if button.toolTip != tooltip { button.toolTip = tooltip }
     }
 
@@ -148,11 +148,11 @@ final class StatusBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
             NSApp.activate(ignoringOtherApps: true)
             return
         }
-        let root = MainDashboardView(store: store)
+        let root = MainDashboardView(store: store, statusBar: self)
         let hosting = NSHostingController(rootView: root)
 
         // Opaque native window with a visible title bar that follows the system light/dark appearance.
-        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 820, height: 590),
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1040, height: 700),
                            styleMask: [.titled, .closable, .miniaturizable, .resizable],
                            backing: .buffered, defer: false)
         win.title = "星耀 14 控制中心"
@@ -160,11 +160,11 @@ final class StatusBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
         win.titlebarAppearsTransparent = false
         win.titlebarSeparatorStyle = .none
         win.isOpaque = true
-        win.backgroundColor = .windowBackgroundColor
+        win.backgroundColor = XYTheme.nsWindowBackground
         win.isMovableByWindowBackground = false
         win.contentViewController = hosting
-        win.setContentSize(NSSize(width: 820, height: 590))
-        win.contentMinSize = NSSize(width: 700, height: 490)
+        win.setContentSize(NSSize(width: 1040, height: 700))
+        win.contentMinSize = NSSize(width: 940, height: 600)
         win.center()
         win.delegate = self
         win.isReleasedWhenClosed = false

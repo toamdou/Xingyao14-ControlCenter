@@ -160,6 +160,13 @@ struct Telemetry {
     var ecReady = 0
 
     // Network
+    var wirelessSummary: String {
+        guard wifiUp else { return "未连接" }
+        var parts = [String]()
+        if wifiTxMbps > 0 { parts.append("\(wifiTxMbps) Mbps") }
+        if wifiRssi < 0 { parts.append("\(wifiRssi) dBm") }
+        return parts.isEmpty ? "已连接" : parts.joined(separator:" · ")
+    }
     var wifiUp = false
     var awdlUp = false
     var wifiTxMbps = 0
@@ -316,7 +323,7 @@ final class TelemetryCollector {
             t.c3Pct = Double(pct)
         }
 
-        t.wifiUp = interfaceIsUp("en0")
+        t.wifiUp = CWWiFiClient.shared().interface()?.interfaceName.map(interfaceIsUp) ?? false
         t.awdlUp = interfaceIsUp("awdl0")
         let now = Date()
         wifiLock.lock()

@@ -38,5 +38,100 @@ struct PowerLab {
     }
     var masks:String { ["phxs0ix_d3hot","phx_pm_dcn_s0i3","phx_pm_vcn_s0i3"].map(n).joined(separator:" / ") }
     var expected:String { ["board":"64 / 3 / 0","media":"0 / 3 / 0","safe":"0 / 0 / 0"][sleepMode] ?? "未知" }
-    var scheduler:String { dynamic ? "动态调度" : (power.hasPrefix("epp ") ? "手动 "+power.uppercased() : "观测或保护中") }
+    var scheduler:String { dynamic ? "动态调度" : values["phxs0ix_clpc"] == 0 ? "内核调度已关闭" : (power.hasPrefix("epp ") ? "手动 "+power.uppercased() : "观测或保护中") }
+}
+
+struct PowerLabCard:View {
+    @ObservedObject var store:TelemetryStore
+    var t:Telemetry { store.telemetry }
+    var p:PowerLab { t.lab }
+    func line(_ label:String,_ value:String)->some View {
+        HStack { Text(label).foregroundStyle(XYTheme.textSecondary); Spacer(); Text(value).monospacedDigit().multilineTextAlignment(.trailing).textSelection(.enabled) }.font(.system(size:12))
+    }
+    func options(_ kind:String,_ selected:String,_ items:[(String,String)])->some View {
+        HStack { ForEach(items.indices,id:\.self){ index in
+            let pair=items[index]
+            Chip(title:pair.1,value:pair.0,current:selected,tint:XYTheme.sky){
+                store.run("已保存，请核对实际读数") { try ControlBridge.policy(kind,pair.0) }
+            }
+        }}.disabled(store.busy)
+    }
+    var body:some View {
+        VStack(spacing:16){
+            SurfaceCard { VStack(spacing:13){
+                CardHeader(icon:"cpu",title:"H 255 · 动态调度",subtitle:"选择策略会退出手动 EPP。电池自动 6+2，接电释放全部核心。",status:p.scheduler,tint:XYTheme.sky)
+                SettingRow(label:"CLPC 策略"){options("clpc",p.power.hasPrefix("epp ") ? "manual" : p.tier,[("auto","自适应"),("eco","节能"),("sprint","响应优先"),("1","仅观测"),("0","关闭")])}
+                SettingRow(label:"优选核"){options("choose",p.placement,[("auto","自动"),("1","仅观测"),("0","关闭")])}
+                Group {
+                    SettingRow(label:"电池虚拟能效核"){options("ecore",p.ecore,[("auto","自动"),("0","关闭"),("1","7+1"),("2","6+2"),("2-eco","6+2 节能"),("2-nom","额定")])}
+                    if p.values["phxs0ix_ecore_cnt"] == nil { Text("当前内核尚无虚拟能效核接口，已保存的设置将在支持该功能的内核加载后生效。").font(.caption).foregroundStyle(.secondary) }
+                    Toggle("电池后台应用节能 · 已调整 \(store.gentleCount) 个应用", isOn: $store.gentleEnabled)
+                    Text("切到后台 15 秒或隐藏 1.5 秒后降低优先级，回到前台或接电后恢复。跳过系统应用和检测到正在播放媒体的应用。")
+                        .font(.caption).foregroundStyle(XYTheme.textSecondary)
+                    line("实际核数 / 后台上限",p.n("phxs0ix_ecore_cnt")+" / "+p.n("phxs0ix_ecore_max_perf"))
+                    line("前台 / 普通任务上限",p.n("phxs0ix_clpc_dc_max_fg")+" / "+p.n("phxs0ix_clpc_dc_max_norm"))
+                }
+                CoreActivity(lab:p)
+                line("CLPC / pmChooseCPU · 就绪线程", "\(p.n("phxs0ix_clpc")) / \(p.n("phxs0ix_choose_cpu")) · \(p.ready)/16")
+                line("电池聚核 / 后台 SMT · 降档迟滞", "\(p.n("phxs0ix_choose_pack")) / \(p.n("phxs0ix_choose_bg_smt")) · \(p.n("phxs0ix_clpc_down_hold_us")) µs")
+                line("热反馈 / SoC · 写入 / 跳过", "\(p.n("phxs0ix_clpc_therm_en")) / \(p.n("phxs0ix_clpc_therm_c")) °C · \(p.field(p.clpc,"wr")) / \(p.field(p.clpc,"skip"))")
+                line("C1 / C2 / C3 进入次数", ["c1","c2","c3"].map{p.field(p.idle,$0)}.joined(separator:" / "))
+                line("GPU 模式 / 空闲上限 / GFXOFF", "\(p.n("phx_pm_mode")) / \(p.n("phx_pm_race_idle_cap")) MHz / \(p.n("phx_pm_gfxoff_delay_ms")) ms")
+                line("APU / 插槽平均 / 电池功率",String(format:"%.2f / %.2f / %.2f W",Double(t.apuMw)/1000,Double(t.socketMwAvg)/1000,t.battWatts))
+                Text(t.battExternal ? "外接电源 · 芯片功率不包含屏幕及其余外设" : "电池供电 · 整机估值使用电池电压和电流").font(.caption).foregroundStyle(XYTheme.textSecondary)
+            }}
+            SurfaceCard { VStack(spacing:13){
+                CardHeader(icon:"moon.stars",title:"S0i3 与唤醒",subtitle:"VCN 暂停深睡断电，保留显示节电和 AX210 选项。",status:p.sleepState,tint:XYTheme.violet)
+                SettingRow(label:"附加节电"){ options("sleep",p.sleepMode,[("safe","关闭"),("media","显示节电"),("board","加 AX210")]) }.disabled(p.disabled)
+                line("D3hot / DCN / VCN",p.masks + (p.masks==p.expected ? " · 已匹配" : " · 目标 "+p.expected))
+                line("睡眠 / OS Hint / D3hot 次数",["phxs0ix_sleeps","phxs0ix_s0i3_hints","phxs0ix_d3hot_count"].map(p.n).joined(separator:" / "))
+                line("最近驻留 / 累计驻留",p.seconds("phxs0ix_s0i3_last_us")+" / "+p.seconds("phxs0ix_s0i3_total_us"))
+                Group {
+                    line("软件空闲 / 辅助唤醒 GPIO",p.seconds("phxs0ix_swdrips_last_us")+" / "+p.n("phxs0ix_gpio_pin2"))
+                    line("媒体 / 持续零拷贝",(p.mediaGuard ? "保护停用" : "无停用标记")+" / "+(p.zcOff ? "已停用" : t.zcMode))
+                    line("上次睡眠阻塞项（µs）",p.blockers)
+                }
+                line("EC 就绪 / GPE 掩码 / GPIO",["phxs0ix_ec_ready","phxs0ix_gpe_mask","phxs0ix_gpio_wake"].map(p.n).joined(separator:" / "))
+                line("唤醒阶段 / 栅栏 / DCN 返回值",p.values["phxs0ix_sleeps"]==0 ? "等待首次唤醒" : ["phx_wake_stage","phx_wake_fence_ok","phx_pm_dcn_s0i3_rc"].map(p.n).joined(separator:" / "))
+                line("PM1 / GPE 唤醒状态",["phxs0ix_pm1_sts_wake","phxs0ix_gpe0_sts_wake"].map(p.n).joined(separator:" / "))
+            }}
+        }
+    }
+}
+
+private struct CoreActivity: View {
+    let lab: PowerLab
+    private var cores: [String] {
+        guard let line = lab.clpc.split(separator:"\n").first(where: { $0.hasPrefix("cpus:") }) else { return [] }
+        return line.split(separator:" ").dropFirst().map(String.init)
+    }
+    private func isBackground(_ index:Int) -> Bool {
+        guard let r = lab.clpc.range(of:"mask=0x"),let mask = Int(lab.clpc[r.upperBound...].prefix(while:{$0.isHexDigit}),radix:16) else { return false }
+        return (mask & (3 << (index * 2))) != 0
+    }
+    private func label(_ value:String) -> String {
+        let fields = value.split(separator:":").last?.split(separator:"/") ?? []
+        guard fields.count == 3 else { return "—" }
+        let names = ["I":"空闲","R":"实时","F":"前台","N":"常规","U":"辅助","B":"后台"]
+        return (names[String(fields[0])] ?? String(fields[0])) + "  " + String(fields[1])
+    }
+    var body: some View {
+        let rows = cores
+        if rows.count == 16 {
+            VStack(alignment:.leading,spacing:8) {
+                HStack { Text("核心活动").font(.headline); Spacer(); Text("每核两线程 · 任务级别与 EPP").foregroundStyle(.secondary) }
+                LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:4),spacing:8) {
+                    ForEach(0..<8,id:\.self) { i in
+                        VStack(alignment:.leading,spacing:4) {
+                            Text("Core \(i)" + (isBackground(i) ? " · 后台" : "")).font(.caption.bold()).foregroundStyle(isBackground(i) ? XYTheme.mint : XYTheme.sky)
+                            ForEach(0..<2,id:\.self) { j in
+                                Text(label(rows[2*i+j])).monospacedDigit().help(rows[2*i+j])
+                            }
+                        }.frame(maxWidth:.infinity,alignment:.leading).padding(9).background(XYTheme.insetFill,in:RoundedRectangle(cornerRadius:10))
+                    }
+                }
+                Text("优选核 \(lab.field(lab.clpc,"golden"))    CC6 聚核 \(lab.field(lab.clpc,"cc6pack"))    后台 SMT \(lab.field(lab.clpc,"bgsmt"))    热调节 \(lab.field(lab.clpc,"adj"))").monospacedDigit().foregroundStyle(.secondary)
+            }.font(.callout)
+        }
+    }
 }

@@ -27,7 +27,10 @@ enum ControlBridge {
     ]
 
     static let allowedValues: [String: Set<String>] = [
-        "gpu-cap": ["auto", "race-max", "eco", "silent", "max"],
+        "cppc-mode": ["auto", "epp 0", "epp 128", "epp 192", "epp 224", "epp 255"],
+        "cppc-boost": ["0","1"], "irq-fence": ["0","1"], "gfxoff": ["0","1"],
+        "idle-cstate": ["auto","0","3"], "vcn": ["full","decode","off"], "awdl": ["auto","on","off"],
+        "gpu-cap": ["auto", "factory", "race", "race-max", "eco", "silent", "max"],
         "xy101-wifi": ["speed", "sharing", "auto"],
         "drr": ["0", "1"]
     ]
@@ -61,6 +64,7 @@ enum ControlBridge {
         let escaped = value.replacingOccurrences(of: "'", with: "'\\''")
         let cmd = "printf '%s\\n' '\(escaped)' > '\(path)'"
         try runAdmin(cmd, from: window)
+        guard read(name) == value else { throw BridgeError.failed("策略回读不一致") }
     }
 
     static func applyChargeLimit(_ target: Int) throws {
@@ -100,7 +104,7 @@ enum ControlBridge {
     }
 
     static func policy(_ kind:String,_ value:String) throws {
-        let choices=["ecore":["auto","0","1","2","2-eco"],"clpc":["auto","eco","sprint","off"],"choose":["auto","off"],"sleep":["board","media","safe"],"preset":["balanced","eco","perf","original"]]
+        let choices=["ecore":["auto","0","1","2","2-eco","2-nom"],"clpc":["auto","eco","sprint","off","1","0"],"choose":["auto","off","1","0"],"sleep":["board","media","safe"],"preset":["balanced","eco","perf","original"]]
         guard choices[kind]?.contains(value)==true else {throw BridgeError.invalidValue(kind)}
         try runAdmin("/usr/bin/python3 -IB /Users/Shared/gpu/r20-policy.py \(kind) \(value)",from:nil)
     }

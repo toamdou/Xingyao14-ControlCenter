@@ -1,0 +1,854 @@
+import SwiftUI
+import AppKit
+import Foundation
+
+// MARK: - Press feedback
+
+struct TilePressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.975 : 1)
+            .opacity(configuration.isPressed ? 0.8 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+// MARK: - Reusable controls
+
+struct Chip<Value: Equatable>: View {
+    let title: String
+    let value: Value?
+    let current: Value
+    let tint: Color
+    let action: () -> Void
+
+    init(title: String, value: Value?, current: Value, tint: Color = XYTheme.amber, action: @escaping () -> Void) {
+        self.title = title
+        self.value = value
+        self.current = current
+        self.tint = tint
+        self.action = action
+    }
+
+    var body: some View {
+        let active = value == current
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 11.5, weight: active ? .semibold : .medium))
+                .foregroundStyle(active ? tint : XYTheme.textSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .frame(maxWidth: .infinity, minHeight: 32)
+                .padding(.horizontal, 6)
+                .background(active ? tint.opacity(0.18) : XYTheme.controlFill,
+                            in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(active ? tint.opacity(0.55) : XYTheme.controlStroke, lineWidth: 1)
+                )
+        }
+        .buttonStyle(TilePressStyle())
+    }
+}
+
+/// Horizontal action button for toolbars and footers.
+struct ActionTile: View {
+    let icon: String
+    let title: String
+    var tint: Color = XYTheme.amber
+    var enabled: Bool = true
+    var prominent: Bool = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.system(size: 11, weight: .semibold))
+                Text(title)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+            .foregroundStyle(enabled ? (prominent ? XYTheme.textPrimary : tint) : XYTheme.textTertiary)
+            .frame(maxWidth: .infinity, minHeight: 34)
+            .padding(.horizontal, 8)
+            .background {
+                let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+                if prominent {
+                    shape.fill(LinearGradient(colors: [tint.opacity(0.40), tint.opacity(0.18)],
+                                              startPoint: .top, endPoint: .bottom))
+                } else {
+                    shape.fill(XYTheme.controlFillStrong)
+                }
+            }
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(prominent ? tint.opacity(0.58) : XYTheme.controlStroke, lineWidth: 1)
+            )
+        }
+        .buttonStyle(TilePressStyle())
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.42)
+    }
+}
+
+/// Vertical feature tile for dashboard / popover quick actions.
+struct QuickActionTile: View {
+    let icon: String
+    let title: String
+    var caption: String = ""
+    var tint: Color = XYTheme.amber
+    var active: Bool = false
+    var enabled: Bool = true
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 7) {
+                ZStack {
+                    Circle()
+                        .fill(tint.opacity(active ? 0.30 : 0.16))
+                        .frame(width: 30, height: 30)
+                    Image(systemName: icon)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(tint)
+                }
+                VStack(spacing: 1) {
+                    Text(title)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(XYTheme.textPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                    if !caption.isEmpty {
+                        Text(caption)
+                            .font(.system(size: 9.5, weight: .medium))
+                            .monospacedDigit()
+                            .foregroundStyle(XYTheme.textSecondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 66)
+            .padding(.vertical, 8)
+            .padding(.horizontal, 6)
+            .background(
+                LinearGradient(colors: [active ? XYTheme.tileFillTopActive : XYTheme.tileFillTop,
+                                        active ? XYTheme.tileFillBottomActive : XYTheme.tileFillBottom],
+                               startPoint: .top, endPoint: .bottom),
+                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(active ? tint.opacity(0.55) : XYTheme.controlStroke, lineWidth: 1)
+            )
+        }
+        .buttonStyle(TilePressStyle())
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.42)
+    }
+}
+
+struct SettingRow<Content: View>: View {
+    let label: String
+    var hint: String = ""
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text(label)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(XYTheme.textSecondary)
+                if !hint.isEmpty {
+                    Text(hint)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(XYTheme.textTertiary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            content
+        }
+    }
+}
+
+// MARK: - Power & Performance
+
+struct PowerCard: View {
+    @ObservedObject var store: TelemetryStore
+    private var t: Telemetry { store.telemetry }
+    private var selectedEpp: String {
+        let mode = t.cppcMode.hasPrefix("epp ") ? t.cppcMode : "auto"
+        return ["auto", "epp 0", "epp 128", "epp 192", "epp 224", "epp 255"].contains(mode) ? mode : "auto"
+    }
+    private var boostValue: String? { ControlBridge.read("cppc-boost") }
+    private var gfxoffValue: String? { ControlBridge.read("gfxoff") }
+    private var idleCstateValue: String { ControlBridge.read("idle-cstate") ?? "auto" }
+    private var selectedGpuCap: String {
+        let cap = t.gpuCap.isEmpty ? "auto" : t.gpuCap
+        return ["auto", "factory", "race", "race-max", "eco", "silent", "max"].contains(cap) ? cap : "auto"
+    }
+
+    var body: some View {
+        VStack(spacing: 16) {
+            SurfaceCard {
+                VStack(spacing: 14) {
+                    CardHeader(icon: "bolt.fill", title: "性能预设",
+                               subtitle: "一键切换整机的功耗与性能取向", tint: XYTheme.amber)
+                    HStack(spacing: 10) {
+                        QuickActionTile(icon: "leaf.fill", title: "超级续航", caption: "低功耗 · 60 Hz",
+                                        tint: XYTheme.mint) { store.applyPreset("eco") }
+                        QuickActionTile(icon: "dial.medium.fill", title: "智能均衡", caption: "日常推荐 · 120 Hz",
+                                        tint: XYTheme.amber) { store.applyPreset("balanced") }
+                        QuickActionTile(icon: "flame.fill", title: "满血性能", caption: "响应优先 · 解除封顶",
+                                        tint: XYTheme.coral) { store.applyPreset("perf") }
+                        QuickActionTile(icon: "arrow.counterclockwise", title: "基础策略", caption: "静态调度 · 自动 EPP",
+                                        tint: XYTheme.slate) { store.applyPreset("original") }
+                    }
+                }
+            }
+
+            SurfaceCard {
+                VStack(spacing: 14) {
+                    CardHeader(icon: "cpu", title: "CPPC 能效与睿频",
+                               subtitle: "EPP 越低越偏向性能，越高越省电",
+                               status: t.lab.scheduler, tint: XYTheme.sky)
+                    SettingRow(label: "CPPC 偏好（EPP）", hint: "自动模式遵循系统策略") {
+                        HStack(spacing: 8) {
+                            Chip(title: "自动", value: "auto", current: selectedEpp, tint: XYTheme.sky) {
+                                store.write("cppc-mode", "auto", "CPPC 自动")
+                            }
+                            Chip(title: "性能 0", value: "epp 0", current: selectedEpp, tint: XYTheme.sky) {
+                                store.write("cppc-mode", "epp 0", "EPP 0")
+                            }
+                            Chip(title: "均衡 128", value: "epp 128", current: selectedEpp, tint: XYTheme.sky) {
+                                store.write("cppc-mode", "epp 128", "EPP 128")
+                            }
+                            Chip(title: "节能 192", value: "epp 192", current: selectedEpp, tint: XYTheme.sky) {
+                                store.write("cppc-mode", "epp 192", "EPP 192")
+                            }
+                            Chip(title: "节能 224", value: "epp 224", current: selectedEpp, tint: XYTheme.sky) {
+                                store.write("cppc-mode", "epp 224", "EPP 224")
+                            }
+                            Chip(title: "续航 255", value: "epp 255", current: selectedEpp, tint: XYTheme.sky) {
+                                store.write("cppc-mode", "epp 255", "EPP 255")
+                            }
+                        }
+                    }
+                    Hairline()
+                    SettingRow(label: "GPU 硬件中断 · MSI") {
+                        HStack {
+                            ForEach(["1", "0"], id: \.self) { value in
+                                Chip(title: value == "1" ? "开启" : "关闭", value: value, current: ControlBridge.read("irq-fence")) {
+                                    store.write("irq-fence", value, "已提交 MSI 设置")
+                                }
+                            }
+                        }
+                    }
+                    SettingRow(label: "CPU 睿频与 GFXOFF") {
+                        HStack(spacing: 8) {
+                            Chip(title: "睿频开启", value: "1", current: boostValue, tint: XYTheme.amber) {
+                                store.write("cppc-boost", "1", "CPU 睿频开启")
+                            }
+                            Chip(title: "睿频关闭", value: "0", current: boostValue, tint: XYTheme.amber) {
+                                store.write("cppc-boost", "0", "CPU 睿频关闭")
+                            }
+                            Chip(title: "GFXOFF 开启", value: "1", current: gfxoffValue, tint: XYTheme.amber) {
+                                store.write("gfxoff", "1", "GFXOFF 开启")
+                            }
+                            Chip(title: "GFXOFF 关闭", value: "0", current: gfxoffValue, tint: XYTheme.amber) {
+                                store.write("gfxoff", "0", "GFXOFF 关闭")
+                            }
+                        }
+                    }
+                }
+            }
+
+            SurfaceCard {
+                VStack(spacing: 14) {
+                    CardHeader(icon: "speedometer", title: "GPU 上限与空闲状态",
+                               subtitle: "频率上限在开机保护期结束后生效",
+                               status: "\(t.gfxClk) / \(t.effectiveGpuCap) MHz", tint: XYTheme.violet)
+                    SettingRow(label: "GPU 频率上限") {
+                        HStack(spacing: 8) {
+                            Chip(title: "原厂自动", value: "factory", current: selectedGpuCap, tint: XYTheme.violet) {
+                                store.write("gpu-cap", "factory", "接电全速 · 电池 1200 MHz")
+                            }
+                            Chip(title: "均衡 1200 MHz", value: "eco", current: selectedGpuCap, tint: XYTheme.violet) {
+                                store.write("gpu-cap", "eco", "GPU ≤1200 MHz")
+                            }
+                            Chip(title: "静音 800 MHz", value: "silent", current: selectedGpuCap, tint: XYTheme.violet) {
+                                store.write("gpu-cap", "silent", "GPU 800 MHz")
+                            }
+                            Chip(title: "最高 2700 MHz", value: "max", current: selectedGpuCap, tint: XYTheme.violet) {
+                                store.write("gpu-cap", "max", "GPU 上限 2700 MHz")
+                            }
+                        }
+                    }
+                    SettingRow(label: "动态模式 · 电池突发上限") {
+                        HStack {
+                            Chip(title: "1500 MHz", value: "race", current: selectedGpuCap == "auto" ? "race" : selectedGpuCap, tint: XYTheme.violet) {
+                                store.write("gpu-cap", "race", "自动动态调频")
+                            }
+                            Chip(title: "2700 MHz", value: "race-max", current: selectedGpuCap, tint: XYTheme.violet) {
+                                store.write("gpu-cap", "race-max", "动态调频 · 放开电池突发上限")
+                            }
+                        }
+                    }
+                    Hairline()
+                    SettingRow(label: "空闲 C-state", hint: "运行时空闲与整机睡眠分别控制") {
+                        HStack(spacing: 8) {
+                            Chip(title: "自动", value: "auto", current: idleCstateValue, tint: XYTheme.violet) {
+                                store.write("idle-cstate", "auto", "C-state 自动")
+                            }
+                            Chip(title: "C1", value: "0", current: "\(t.idleCstate)", tint: XYTheme.violet) {
+                                store.write("idle-cstate", "0", "C-state C1")
+                            }
+                            Chip(title: "C2 / CC6", value: "3", current: "\(t.idleCstate)", tint: XYTheme.violet) {
+                                store.write("idle-cstate", "3", "C-state C2/CC6")
+                            }
+                        }
+                    }
+                    Hairline()
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("实时功耗")
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(XYTheme.textTertiary)
+                            Text(String(format: "%.1f W", t.liveWatts))
+                                .font(.system(size: 16, weight: .semibold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(XYTheme.amber)
+                        }
+                        Sparkline(samples: store.powerHistory, tint: XYTheme.amber, maxValue: 25)
+                            .frame(height: 34)
+                    }
+                }
+            }
+
+            chargeLimitCard
+        }
+    }
+
+    // MARK: Charge limit
+
+    private var chargeSelected: Int {
+        t.chargeLimit == 80 ? 80 : (t.chargeLimit == 0 ? 0 : -1)
+    }
+
+    private var chargeBadge: String {
+        if !t.chargeStatusAvailable { return "未启用" }
+        if !t.chargeLimitWritable { return t.chargeEnabled == 1 ? "只读 · 已启用" : "只读" }
+        switch t.chargeLimit {
+        case 80: return "上限 80%"
+        case 0: return "充满 100%"
+        case -1: return "其他策略"
+        default: return "状态未知"
+        }
+    }
+
+    private var chargeTint: Color {
+        if !t.chargeStatusAvailable { return XYTheme.slate }
+        if !t.chargeLimitWritable { return XYTheme.amber }
+        switch t.chargeLimit {
+        case 80: return XYTheme.mint
+        case 0: return XYTheme.amber
+        default: return XYTheme.coral
+        }
+    }
+
+    private var chargeDetail: String {
+        if !t.chargeStatusAvailable { return "" }
+        if !t.chargeLimitWritable { return "接口已注册，但未开启写入（缺 -xychargewrite）。" }
+        switch t.chargeLimit {
+        case 80: return "已启用 80% 充电上限（charge_below \(t.chargeBelow) · discharge_above \(t.chargeDischargeAbove)），充满到 80% 后停止充电。"
+        case 0: return "未限制充电，允许充至 100%。"
+        case -1: return "检测到其他已启用策略（charge_below \(t.chargeBelow) · discharge_above \(t.chargeDischargeAbove)），不在驱动允许的 0/80 写入范围内。"
+        default: return "接口已注册，但当前策略无法识别。"
+        }
+    }
+
+    private var chargeLimitCard: some View {
+        SurfaceCard {
+            VStack(spacing: 14) {
+                CardHeader(icon: "battery.75percent",
+                           title: "电池充电上限",
+                           subtitle: "80% 上限可减缓长期插电老化 · PanelBridge PMC2",
+                           status: chargeBadge,
+                           tint: chargeTint)
+                if !t.chargeStatusAvailable {
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: "info.circle")
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(XYTheme.textTertiary)
+                        Text("当前 boot-args 未包含 -xychargeprobe -xychargewrite，PanelBridge 没有注册充电控制接口，因此这里暂时只能显示未启用。需要先加入这两个启动参数并重启一次，重启后即可在此设置 80% 上限或恢复 100%。")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(XYTheme.textTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(chargeDetail)
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(XYTheme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text("当前状态：\(t.chargeStatusRaw.isEmpty ? "—" : t.chargeStatusRaw)")
+                            .font(.system(size: 10.5))
+                            .monospacedDigit()
+                            .foregroundStyle(XYTheme.textTertiary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    HStack(spacing: 8) {
+                        Chip(title: "限制 80%", value: 80, current: chargeSelected, tint: XYTheme.mint) {
+                            store.setChargeLimit(80)
+                        }
+                        .disabled(!t.chargeLimitWritable || t.chargeLimit == 80)
+                        .opacity(t.chargeLimitWritable ? 1 : 0.45)
+                        Chip(title: "恢复 100%", value: 0, current: chargeSelected, tint: XYTheme.amber) {
+                            store.setChargeLimit(0)
+                        }
+                        .disabled(!t.chargeLimitWritable || t.chargeLimit == 0)
+                        .opacity(t.chargeLimitWritable ? 1 : 0.45)
+                    }
+                    Text(t.chargeLimitWritable
+                         ? "写入需要管理员授权；驱动仅接受 0 或 80，写入后会回读 debug.xingyao_charge_status 校验，失败会尝试恢复原策略。"
+                         : "当前只有只读状态（缺 -xychargewrite），写入按钮已禁用。")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(XYTheme.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Display & Scanout
+
+struct DisplayCard: View {
+    @State private var panelValue: Double = 0
+    @ObservedObject var store: TelemetryStore
+    private var t: Telemetry { store.telemetry }
+
+    var body: some View {
+        VStack(spacing: 16) {
+            SurfaceCard {
+                VStack(spacing: 14) {
+                    CardHeader(icon: "display", title: "屏幕与刷新率",
+                               subtitle: "SDC4203 OLED · 原生 \(t.displayW)×\(t.displayH)",
+                               status: "\(Int(t.displayHz)) Hz", tint: XYTheme.sky)
+                    SettingRow(label: "自适应刷新率 DRR") {
+                        Toggle("自动调节", isOn: Binding(get: { store.drrRequest ?? (t.drrOn == true) }, set: { enabled in
+                            store.requestDRR(enabled)
+                        })).toggleStyle(.switch).disabled(t.drrOn == nil || store.drrRequest != nil)
+                    }
+                    Text(store.drrRequest != nil ? "正在应用，等待驱动确认…" : (t.drrOn == nil ? "驱动未提供 DRR 接口" : t.drrDetail))
+                        .font(.caption).foregroundStyle(XYTheme.textSecondary)
+                    SettingRow(label: "硬件 Gamma") {
+                        Button("提亮暗部") { store.run("已验证硬件曲线") { try ControlBridge.hardwareGamma(true) } }
+                        Button("恢复线性") { store.run("已恢复线性曲线") { try ControlBridge.hardwareGamma(false) } }
+                    }.disabled(!t.gammaReady)
+                    Text(t.gammaDetail).font(.caption).foregroundStyle(XYTheme.textSecondary)
+                    HStack(spacing: 8) {
+                        Chip(title: "120 Hz 高刷", value: 120.0, current: round(t.displayHz / 10) * 10, tint: XYTheme.sky) {
+                            setHz(120)
+                        }
+                        Chip(title: "60 Hz 省电", value: 60.0, current: round(t.displayHz / 10) * 10, tint: XYTheme.sky) {
+                            setHz(60)
+                        }
+                    }
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: "info.circle")
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(XYTheme.textTertiary)
+                        Text("60 Hz 为系统模式请求，OLED 物理刷新率仍由面板决定；AUX 亮度 \(t.auxBrightnessMNits > 0 ? "\(t.auxBrightnessMNits / 1000) nits" : "由系统管理")，EDID 已挂接：\(t.panelEDID ? "是" : "否")。")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(XYTheme.textTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+
+            SurfaceCard {
+                VStack(spacing: 14) {
+                    CardHeader(icon: "sparkles", title: "送显模式与色彩",
+                               subtitle: t.zcSummary,
+                               status: badgeText, tint: scanoutTint)
+                    HStack(spacing: 12) {
+                        ZStack {
+                            Circle().fill(scanoutTint.opacity(0.16))
+                            Image(systemName: scanoutIcon)
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(scanoutTint)
+                        }
+                        .frame(width: 32, height: 32)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(t.zcEnabled == 1 ? "零拷贝翻页" : "送显统计")
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(XYTheme.textPrimary)
+                            Text(t.zcFaults > 0 ? "检测到页表异常，请检查回退状态" : (t.zcPermanent ? "登录后自动接管 · 异常保护已启用" : t.zcMode))
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(XYTheme.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 8)
+                        VStack(alignment: .trailing, spacing: 1) {
+                            Text("\(t.iopOk)")
+                                .font(.system(size: 16, weight: .semibold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(XYTheme.textPrimary)
+                            Text("送显帧")
+                                .font(.system(size: 9.5, weight: .medium))
+                                .foregroundStyle(XYTheme.textTertiary)
+                        }
+                    }
+                    .padding(12)
+                    .background(scanoutTint.opacity(0.07), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(scanoutTint.opacity(0.18), lineWidth: 1)
+                    )
+
+                    HStack(spacing: 10) {
+                        QuickActionTile(icon: ControlBridge.iccInstalled ? "checkmark.seal.fill" : "paintbrush.fill",
+                                        title: "SDR 参考 ICC",
+                                        caption: ControlBridge.iccInstalled ? "已安装 · 点按移除" : "安装到 ColorSync",
+                                        tint: XYTheme.violet, active: ControlBridge.iccInstalled) {
+                            toggleICC()
+                        }
+                    }
+
+                }
+            }
+        }
+    }
+
+    // MARK: Scanout copy
+
+    private var scanoutTint: Color {
+        if t.zcFaults > 0 { return XYTheme.coral }
+        if t.zcEnabled == 1 { return XYTheme.sky }
+        return XYTheme.mint
+    }
+
+    private var scanoutIcon: String {
+        if t.zcFaults > 0 { return "exclamationmark.triangle.fill" }
+        if t.zcPermanent { return "bolt.fill" }
+        if t.zcEnabled == 1 { return "timer" }
+        return "checkmark.circle.fill"
+    }
+
+    private var badgeText: String {
+        if t.zcFaults > 0 { return "异常 \(t.zcFaults)" }
+        return t.zcMode
+    }
+
+    // MARK: Actions
+
+    private func setHz(_ hz: Double) {
+        if ControlBridge.setRefreshRate(hz) {
+            store.say("已请求 \(Int(hz)) Hz，请确认面板实际刷新率")
+            store.refresh()
+        } else {
+            store.say("未找到同 HiDPI 分辨率的 \(Int(hz)) Hz 模式")
+        }
+    }
+
+    private func toggleICC() {
+        do {
+            try ControlBridge.setICC(!ControlBridge.iccInstalled)
+            store.say(ControlBridge.iccInstalled ? "ICC 已移除" : "已安装参考 ICC，请在显示器设置中手动选用")
+        } catch {
+            store.say(error.localizedDescription)
+        }
+    }
+
+}
+
+// MARK: - Connectivity
+
+struct ConnectivityCard: View {
+    @ObservedObject var store: TelemetryStore
+    private var t: Telemetry { store.telemetry }
+
+    var body: some View {
+        SurfaceCard {
+            VStack(spacing: 14) {
+                CardHeader(icon: "wifi", title: "Wi-Fi 与无线策略",
+                           subtitle: "en0 实时链路 · 当前信道 \(t.wifiChannel)",
+                           status: t.wirelessSummary,
+                           tint: XYTheme.mint)
+
+                HStack(spacing: 12) {
+                    ZStack {
+                        Circle().fill(XYTheme.mint.opacity(0.16))
+                        Image(systemName: t.wifiUp ? "wifi" : "wifi.slash")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(t.wifiUp ? XYTheme.mint : XYTheme.coral)
+                    }
+                    .frame(width: 34, height: 34)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(t.wifiUp ? "Wi-Fi 已连接" : "Wi-Fi 未连接")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(XYTheme.textPrimary)
+                        Text(t.wirelessSummary + (t.wifiChannel > 0 ? " · 信道 \(t.wifiChannel)" : ""))
+                            .font(.system(size: 10.5))
+                            .monospacedDigit()
+                            .foregroundStyle(XYTheme.textSecondary)
+                    }
+                    Spacer(minLength: 8)
+                    StatusPill(text: "awdl0 \(t.awdlUp ? "UP" : "DOWN")",
+                               icon: t.awdlUp ? "antenna.radiowaves.left.and.right" : "antenna.radiowaves.left.and.right.slash",
+                               tint: t.awdlUp ? XYTheme.mint : XYTheme.slate)
+                }
+                .padding(12)
+                .background(XYTheme.insetFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(XYTheme.insetStroke, lineWidth: 1)
+                )
+
+                SettingRow(label: "xy101-wifi 信号策略", hint: "优先于底层 awdl") {
+                    HStack(spacing: 8) {
+                        Chip(title: "speed · 关闭 AWDL", value: "speed", current: t.xyWifi, tint: XYTheme.mint) {
+                            store.write("xy101-wifi", "speed", "Wi-Fi speed 策略")
+                        }
+                        Chip(title: "sharing · 允许共享", value: "sharing", current: t.xyWifi, tint: XYTheme.mint) {
+                            store.write("xy101-wifi", "sharing", "Wi-Fi sharing 策略")
+                        }
+                        Chip(title: "auto · 自动", value: "auto", current: t.xyWifi, tint: XYTheme.mint) {
+                            store.write("xy101-wifi", "auto", "Wi-Fi auto 策略")
+                        }
+                    }
+                }
+                Hairline()
+                SettingRow(label: "底层 awdl 策略", hint: "仅当 xy101-wifi=auto 时由服务接管") {
+                    HStack(spacing: 8) {
+                        Chip(title: "自动", value: "auto", current: t.awdlPolicy, tint: XYTheme.sky) {
+                            store.write("awdl", "auto", "awdl 自动")
+                        }
+                        Chip(title: "强制开启", value: "on", current: t.awdlPolicy, tint: XYTheme.sky) {
+                            store.write("awdl", "on", "awdl 开启")
+                        }
+                        Chip(title: "强制关闭", value: "off", current: t.awdlPolicy, tint: XYTheme.sky) {
+                            store.write("awdl", "off", "awdl 关闭")
+                        }
+                    }
+                }
+                Hairline()
+                HStack(spacing: 10) {
+                    ActionTile(icon: "gauge.with.needle", title: "网络状态", tint: XYTheme.mint) {
+                        store.say(store.telemetry.wirelessSummary)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Media
+
+struct MediaCard: View {
+    @ObservedObject var store: TelemetryStore
+    private var t: Telemetry { store.telemetry }
+    private var selectedVcn: String {
+        let mode = ControlBridge.read("vcn") ?? "full"
+        return ["full", "decode", "off"].contains(mode) ? mode : "full"
+    }
+
+    var body: some View {
+        VStack(spacing: 16) {
+            SurfaceCard {
+                VStack(spacing: 14) {
+                    CardHeader(icon: "film.stack.fill", title: "视频硬解 VCN 4.0.2",
+                               subtitle: "硬件解码与媒体引擎状态",
+                               status: t.vcnUp == 1 ? "已就绪" : "未拉起",
+                               tint: XYTheme.violet)
+                    HStack(spacing: 10) {
+                        MetricCell(label: "VCN 状态", value: t.vcnUp == 1 ? "已就绪" : "未拉起",
+                                   tint: t.vcnUp == 1 ? XYTheme.mint : XYTheme.coral)
+                        MetricCell(label: "AV1 能力", value: t.vcnAv1Cap == 1 ? "已开放" : "未开放",
+                                   tint: t.vcnAv1Cap == 1 ? XYTheme.mint : XYTheme.amber)
+                        MetricCell(label: "HEVC board-id", value: "\(t.vcnHevcBoardId)")
+                        MetricCell(label: "MMHUB Fault", value: t.mmvmFault,
+                                   tint: t.mmvmFault == "0x0" ? XYTheme.mint : XYTheme.coral)
+                    }
+                    HStack(spacing: 10) {
+                        MetricCell(label: "提交次数", value: "\(t.vcnSubmits)")
+                        MetricCell(label: "卡死计数", value: "\(t.vcnStuck)",
+                                   tint: t.vcnStuck == 0 ? XYTheme.mint : XYTheme.coral)
+                        MetricCell(label: "丢失 Fence", value: "\(t.vcnLostFences)",
+                                   tint: t.vcnLostFences == 0 ? XYTheme.mint : XYTheme.coral)
+                        MetricCell(label: "模式生效范围", value: "仅新会话")
+                    }
+                }
+            }
+
+            SurfaceCard {
+                VStack(spacing: 14) {
+                    CardHeader(icon: "slider.horizontal.3", title: "工作模式",
+                               subtitle: "切换 VCN 的启用范围，修改后仅影响新启动的媒体会话",
+                               tint: XYTheme.violet)
+                    HStack(spacing: 8) {
+                        Chip(title: "完整启用", value: "full", current: selectedVcn, tint: XYTheme.violet) {
+                            store.write("vcn", "full", "VCN 完整启用")
+                        }
+                        Chip(title: "仅硬解", value: "decode", current: selectedVcn, tint: XYTheme.violet) {
+                            store.write("vcn", "decode", "VCN 仅硬解")
+                        }
+                        Chip(title: "暂停（软解）", value: "off", current: selectedVcn, tint: XYTheme.violet) {
+                            store.write("vcn", "off", "VCN 已暂停")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Health
+
+struct HealthCard: View {
+    @ObservedObject var store: TelemetryStore
+    private var okCount: Int { store.healthItems.filter { $0.level == .ok }.count }
+
+    var body: some View {
+        SurfaceCard {
+            VStack(spacing: 14) {
+                CardHeader(icon: "heart.text.square.fill", title: "驱动体检",
+                           subtitle: "GPU 内核、送显、VCN、CPPC 与网络的实时检查",
+                           status: "\(okCount)/\(store.healthItems.count) 正常",
+                           tint: store.worstLevel == .ok ? XYTheme.mint : store.worstLevel.color)
+                VStack(spacing: 0) {
+                    ForEach(Array(store.healthItems.enumerated()), id: \.element.id) { idx, item in
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: item.level.symbol)
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(item.level.color)
+                                .frame(width: 22, height: 22)
+                                .background(item.level.color.opacity(0.13), in: Circle())
+                            Text(item.text)
+                                .font(.system(size: 12))
+                                .foregroundStyle(XYTheme.textPrimary.opacity(0.86))
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.top, 2)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.vertical, 9)
+                        if idx < store.healthItems.count - 1 { Hairline() }
+                    }
+                }
+                HStack(spacing: 10) {
+                    ActionTile(icon: "doc.text.magnifyingglass", title: "生成健康报告", tint: XYTheme.slate) {
+                        MachineAudit.export(store.telemetry,store:store)
+                    }
+                    ActionTile(icon: "arrow.clockwise", title: "立即刷新", tint: XYTheme.sky) {
+                        store.refresh()
+                    }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Settings
+
+struct SettingsCard: View {
+    @AppStorage("xyTerminalAuth") private var terminalAuth = true
+    @ObservedObject var store: TelemetryStore
+    let statusBar: StatusBarController?
+
+    var body: some View {
+        VStack(spacing: 16) {
+            SurfaceCard {
+                VStack(spacing: 14) {
+                    CardHeader(icon: "menubar.rectangle", title: "Finder 栏显示",
+                               subtitle: "选择顶部菜单栏实时读数的样式", tint: XYTheme.amber)
+                    HStack(spacing: 8) {
+                        ForEach(StatusBarStyle.allCases) { st in
+                            Chip(title: styleTitle(st), value: st, current: store.style, tint: XYTheme.amber) {
+                                store.style = st
+                            }
+                        }
+                    }
+                }
+            }
+
+            SurfaceCard {
+                VStack(spacing: 14) {
+                    CardHeader(icon:"lock.fill",title:"策略写入权限",subtitle:"预设通过一次管理员授权保存。控制目录保持仅管理员可写。",status:store.ctlWritable ? "权限需修复" : "已保护",tint:XYTheme.sky)
+                    Toggle("后台操作使用终端 Touch ID 授权", isOn:$terminalAuth)
+                    Text("通过本机 sudo 验证，可回退密码。关闭后使用系统管理员弹窗。主线程操作沿用系统弹窗。").font(.caption)
+                }
+            }
+            SurfaceCard {
+                VStack(spacing:14) {
+                    CardHeader(icon: "wrench.and.screwdriver.fill", title: "工具与关于",
+                               subtitle: "诊断脚本、菜单栏交互与版本信息", tint: XYTheme.sky)
+                    HStack(spacing: 10) {
+                        ActionTile(icon: "macwindow", title: "隐藏主界面", tint: XYTheme.sky) {
+                            statusBar?.closeMainWindow()
+                        }
+                        ActionTile(icon: "doc.text.magnifyingglass", title: "健康报告", tint: XYTheme.slate) {
+                            MachineAudit.export(store.telemetry,store:store)
+                        }
+                        ActionTile(icon: "gauge.with.needle", title: "网络状态", tint: XYTheme.slate) {
+                            store.say(store.telemetry.wirelessSummary)
+                        }
+                        ActionTile(icon: "power", title: "退出控制中心", tint: XYTheme.coral) {
+                            NSApp.terminate(nil)
+                        }
+                    }
+                    Hairline()
+                    HStack(alignment: .top, spacing: 8) {
+                        BrandMark(size: 26)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("星耀 14 控制中心 · R35")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(XYTheme.textSecondary)
+                            Text("左键点击菜单栏图标打开快速面板；右键可打开主界面或退出。遥测数据每 2 秒在后台采样。")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(XYTheme.textTertiary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+        }
+    }
+
+    private func styleTitle(_ s: StatusBarStyle) -> String {
+        switch s {
+        case .powerBattery: return "功率 + 电量"
+        case .powerTemp: return "功率 + 温度"
+        case .powerGpu: return "功率 + 频率"
+        case .powerOnly: return "仅功率"
+        case .iconOnly: return "仅图标"
+        }
+    }
+
+}
+
+// MARK: - Popover footer
+
+struct FooterBar: View {
+    @ObservedObject var store: TelemetryStore
+    let statusBar: StatusBarController?
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ActionTile(icon: "macwindow", title: "打开主界面", tint: XYTheme.sky, prominent: true) {
+                statusBar?.openMainWindow()
+            }
+            ActionTile(icon:"doc.text",title:"导出诊断",tint:XYTheme.sky){MachineAudit.export(store.telemetry,store:store)}
+            ActionTile(icon: "power", title: "退出", tint: XYTheme.coral) {
+                NSApp.terminate(nil)
+            }
+        }
+    }
+}

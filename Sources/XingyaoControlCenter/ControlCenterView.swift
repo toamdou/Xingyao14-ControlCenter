@@ -1,184 +1,448 @@
 import SwiftUI
+import AppKit
 
-enum Pane: String, CaseIterable, Identifiable {
-    case power = "电源与电池", display = "显示器", sound = "扬声器", network = "无线连接", general = "通用"
-    var id: Self { self }
-    var symbol: String {
+enum SidebarSection: String, CaseIterable, Identifiable {
+    case dashboard = "总览仪表盘"
+    case power = "电源与性能"
+    case display = "显示与色彩"
+    case network = "网络与无线"
+    case media = "视频硬解"
+    case audio = "Nahimic 音效"
+    case health = "驱动体检"
+    case settings = "设置与权限"
+
+    var id: String { rawValue }
+
+    var icon: String {
         switch self {
-        case .power: return "battery.75percent"
+        case .dashboard: return "gauge.with.dots.needle.33percent"
+        case .power: return "bolt.fill"
         case .display: return "display"
-        case .sound: return "speaker.wave.2"
         case .network: return "wifi"
-        case .general: return "gearshape"
+        case .media: return "film.stack.fill"
+        case .audio: return "waveform"
+        case .health: return "heart.text.square.fill"
+        case .settings: return "slider.horizontal.3"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .dashboard: return XYTheme.amber
+        case .power: return XYTheme.coral
+        case .display: return XYTheme.sky
+        case .network: return XYTheme.mint
+        case .media: return XYTheme.violet
+        case .audio: return XYTheme.amber
+        case .health: return XYTheme.mint
+        case .settings: return XYTheme.slate
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .dashboard: return "整机状态、功耗与关键读数一览"
+        case .power: return "CLPC 调度、整机功耗、S0i3 驻留与电源策略"
+        case .display: return "刷新率、色彩配置与送显模式"
+        case .network: return "Wi-Fi 信号策略、AWDL 与网络修复"
+        case .media: return "VCN 硬解能力、提交状态与工作模式"
+        case .audio: return "E005 扬声器滤波 · 星耀原生 DSP"
+        case .health: return "驱动、送显、网络与运行时的实时体检"
+        case .settings: return "菜单栏样式、写入权限与维护工具"
         }
     }
 }
+
+// MARK: - Toast
+
+private struct ToastView: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(XYTheme.textPrimary)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(Capsule().fill(XYTheme.toastFill))
+            .overlay(Capsule().strokeBorder(XYTheme.amber.opacity(0.35), lineWidth: 1))
+            .shadow(color: XYTheme.toastShadow, radius: 12, y: 6)
+    }
+}
+
+/// Isolated observer so main-window containers never re-render just to show a toast.
+private struct ToastOverlay: View {
+    @ObservedObject var store: TelemetryStore
+    var bottomPadding: CGFloat = 18
+
+    var body: some View {
+        if !store.toast.isEmpty {
+            ToastView(text: store.toast)
+                .padding(.bottom, bottomPadding)
+                .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                .animation(.easeInOut(duration: 0.16), value: store.toast)
+        }
+    }
+}
+
+// MARK: - Main window: left sidebar + scrollable detail
 
 struct MainDashboardView: View {
+    // Deliberately not observed: only leaf views observing specific sub-stores refresh.
+    let store: TelemetryStore
+    let statusBar: StatusBarController
+    @State private var selection: SidebarSection
+
+    init(store: TelemetryStore, statusBar: StatusBarController, initialSection: SidebarSection = .dashboard) {
+        self.store = store
+        self.statusBar = statusBar
+        _selection = State(initialValue: initialSection)
+    }
+
+    var body: some View {
+        ZStack {
+            AppBackground()
+            HStack(spacing: 0) {
+                SidebarView(store: store, statusBar: statusBar, selection: $selection)
+                    .frame(width: 226)
+                detail
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .xingyaoSelectSection)) { out in
+            if let id = out.object as? String, let s = SidebarSection(rawValue: id) { selection = s }
+        }
+    }
+
+    private var detail: some View {
+        ZStack(alignment: .bottom) {
+            ScrollView(.vertical, showsIndicators: true) {
+                MainDashboardContent(store: store, statusBar: statusBar, selection: selection)
+            }
+            ToastOverlay(store: store)
+        }
+    }
+}
+
+/// Scrollable column contents, split out so the same layout can be used for offscreen previews.
+struct MainDashboardContent: View {
+    // Not observed itself: the active section's card owns the telemetry subscription.
+    let store: TelemetryStore
+    let statusBar: StatusBarController
+    let selection: SidebarSection
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            PageHeader(section: selection, store: store)
+            switch selection {
+            case .dashboard: DashboardView(store: store)
+            case .power: PowerLabCard(store: store); PowerCard(store: store)
+            case .display: DisplayCard(store: store)
+            case .network: ConnectivityCard(store: store)
+            case .media: MediaCard(store: store)
+            case .audio: SpeakerCard(store: store.sound)
+            case .health: HealthCard(store: store)
+            case .settings: SettingsCard(store: store, statusBar: statusBar)
+            }
+        }
+        .padding(.horizontal, 26)
+        .padding(.top, 20)
+        .padding(.bottom, 34)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - Page header
+
+struct PageHeader: View {
+    let section: SidebarSection
     @ObservedObject var store: TelemetryStore
-    @State var selection: Pane? = .power
-    var previewSound: SpeakerController? = nil
-    @AppStorage(LocalAdmin.key) private var terminalAuth = true
-    @State private var advanced = false
+
+    private var okCount: Int { store.healthItems.filter { $0.level == .ok }.count }
+
+    private var healthText: String {
+        store.healthItems.isEmpty ? "体检中" : "\(okCount)/\(store.healthItems.count) 正常"
+    }
+    private var healthIcon: String {
+        store.healthItems.isEmpty ? "clock" : store.worstLevel.symbol
+    }
+    private var healthTint: Color {
+        if store.healthItems.isEmpty { return XYTheme.slate }
+        return store.worstLevel == .ok ? XYTheme.mint : store.worstLevel.color
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .fill(LinearGradient(colors: [section.tint.opacity(0.30), section.tint.opacity(0.10)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .strokeBorder(section.tint.opacity(0.35), lineWidth: 1)
+                Image(systemName: section.icon)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(section.tint)
+            }
+            .frame(width: 44, height: 44)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(section.rawValue)
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundStyle(XYTheme.textPrimary)
+                Text(section.subtitle)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(XYTheme.textSecondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 12)
+            HStack(spacing: 8) {
+                StatusPill(text: healthText, icon: healthIcon, tint: healthTint)
+                StatusPill(text: "2 秒刷新", icon: "clock", tint: XYTheme.textSecondary)
+            }
+        }
+    }
+}
+
+// MARK: - Sidebar
+
+struct SidebarView: View {
+    // Not observed: live values live in SidebarLiveCard / SidebarHealthDot so the
+    // navigation tree is not rebuilt on every telemetry tick.
+    let store: TelemetryStore
+    let statusBar: StatusBarController
+    @Binding var selection: SidebarSection
+
+    private let monitoring: [SidebarSection] = [.dashboard, .power, .display, .network, .media, .audio]
+    private let system: [SidebarSection] = [.health, .settings]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // Brand
+            HStack(spacing: 10) {
+                BrandMark(size: 36)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("星耀 14")
+                        .font(.system(size: 15.5, weight: .bold))
+                        .foregroundStyle(XYTheme.textPrimary)
+                    Text("性能控制中心")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(XYTheme.textSecondary)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 20)
+            .padding(.bottom, 20)
+
+            sidebarGroup("监控", items: monitoring)
+            Spacer().frame(height: 16)
+            sidebarGroup("系统", items: system)
+
+            Spacer(minLength: 12)
+
+            SidebarLiveCard(store: store, statusBar: statusBar)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(
+            LinearGradient(colors: [XYTheme.sidebarFillTop, XYTheme.sidebarFillBottom],
+                           startPoint: .top, endPoint: .bottom)
+        )
+        .overlay(alignment: .trailing) {
+            Rectangle()
+                .fill(XYTheme.sidebarDivider)
+                .frame(width: 1)
+        }
+    }
+
+    @ViewBuilder
+    private func sidebarGroup(_ title: String, items: [SidebarSection]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.system(size: 10, weight: .semibold))
+                .tracking(1.6)
+                .foregroundStyle(XYTheme.textTertiary)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 4)
+            ForEach(items) { sec in
+                sidebarRow(sec)
+            }
+        }
+        .padding(.horizontal, 10)
+    }
+
+    private func sidebarRow(_ sec: SidebarSection) -> some View {
+        let active = selection == sec
+        return Button {
+            selection = sec
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: sec.icon)
+                    .font(.system(size: 13, weight: .semibold))
+                    .frame(width: 18)
+                    .foregroundStyle(active ? sec.tint : XYTheme.textSecondary)
+                Text(sec.rawValue)
+                    .font(.system(size: 12.5, weight: active ? .semibold : .medium))
+                    .foregroundStyle(active ? XYTheme.textPrimary : XYTheme.textSecondary)
+                Spacer(minLength: 0)
+                if sec == .health {
+                    SidebarHealthDot(store: store)
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 38)
+            .background(
+                active ? AnyShapeStyle(LinearGradient(colors: [sec.tint.opacity(0.24), sec.tint.opacity(0.07)],
+                                                      startPoint: .leading, endPoint: .trailing)) : AnyShapeStyle(Color.clear),
+                in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+            )
+            .overlay(alignment: .leading) {
+                if active {
+                    Capsule()
+                        .fill(sec.tint)
+                        .frame(width: 3, height: 16)
+                        .offset(x: 1)
+                }
+            }
+            .overlay(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .strokeBorder(active ? sec.tint.opacity(0.32) : Color.clear, lineWidth: 1)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+        }
+        .buttonStyle(TilePressStyle())
+    }
+}
+
+/// Live telemetry block at the bottom of the sidebar; the only sidebar part that ticks every 2 s.
+private struct SidebarLiveCard: View {
+    @ObservedObject var store: TelemetryStore
+    let statusBar: StatusBarController
     private var t: Telemetry { store.telemetry }
-    var body: some View {
-        NavigationSplitView {
-            List(selection: $selection) {
-                ForEach(Pane.allCases) { pane in
-                    Label(pane.rawValue, systemImage: pane.symbol).tag(pane)
-                }
-            }
-            .listStyle(.sidebar)
-            .navigationSplitViewColumnWidth(min: 155, ideal: 182, max: 235)
-            .navigationTitle("星耀 14")
-        } detail: {
-            Form {
-                switch selection ?? .power {
-                case .power: power
-                case .display: display
-                case .sound: SpeakerSettings(sound: previewSound ?? store.sound)
-                case .network: network
-                case .general: general
-                }
-            }
-            .formStyle(.grouped)
-            .disabled(store.busy)
-            .id(selection)
-            .navigationTitle((selection ?? .power).rawValue)
-            .safeAreaInset(edge: .bottom) {
-                if store.busy || !store.toast.isEmpty {
-                    HStack {
-                        if store.busy { ProgressView().controlSize(.small) }
-                        Text(store.toast.isEmpty ? "正在应用更改…" : store.toast).font(.callout)
-                    }.padding(10).frame(maxWidth: .infinity).background(.bar)
-                }
-            }
-        }
-    }
 
-    @ViewBuilder private var power: some View {
-        Section {
-            HStack(spacing: 14) {
-                Image(systemName: t.battCharging ? "battery.100percent.bolt" : "battery.75percent")
-                    .font(.largeTitle).foregroundStyle(.tint)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(t.battPresent ? "电量 \(t.battPct)%" : "电池").font(.headline)
-                    Text(t.battExternal ? (t.battCharging ? "正在充电" : "已接电源") : "使用电池").foregroundStyle(.secondary)
-                }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(store.worstLevel.color)
+                    .frame(width: 6, height: 6)
+                Text("实时状态")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(XYTheme.textSecondary)
                 Spacer()
-                Text(String(format: "%.1f W", t.liveWatts)).monospacedDigit().foregroundStyle(.secondary)
+                Text("\(t.battPct)%")
+                    .font(.system(size: 11, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(XYTheme.textSecondary)
             }
-            if t.chargeLimitWritable && [0,80].contains(t.chargeLimit) {
-                Toggle("充电上限为 80%", isOn: Binding(get: { t.chargeLimit == 80 }, set: { store.setChargeLimit($0 ? 80 : 0) }))
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(String(format: "%.1f", t.liveWatts))
+                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(XYTheme.textPrimary)
+                Text("W")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(XYTheme.textSecondary)
             }
-        }
-        Section("性能") {
-            EnergyPicker(store: store)
-            Toggle("使用电池时降低后台应用优先级", isOn: $store.gentleEnabled)
-        }
-        Section {
-            DisclosureGroup("高级电源设置", isExpanded: $advanced) {
-                Picker("虚拟能效核", selection: Binding(get: { t.lab.ecore }, set: { value in
-                    store.run("调度策略已保存") { try ControlBridge.policy("ecore", value) }
-                })) {
-                    Text("自动").tag("auto"); Text("关闭").tag("0"); Text("1 核").tag("1"); Text("2 核").tag("2"); Text("2 核节能").tag("2-eco")
+            HStack(spacing: 6) {
+                Image(systemName: "cpu")
+                    .font(.system(size: 9.5))
+                Text("EPP \(t.epp >= 0 ? "\(t.epp)" : "—")")
+                Text("·")
+                Image(systemName: "thermometer.medium")
+                    .font(.system(size: 9.5))
+                Text("\(Int(t.gfxTemp))°C")
+            }
+            .font(.system(size: 10, weight: .medium))
+            .monospacedDigit()
+            .foregroundStyle(XYTheme.textSecondary)
+            HStack(spacing: 6) {
+                ActionTile(icon: "minus.circle.fill", title: "收起", tint: XYTheme.sky) {
+                    statusBar.closeMainWindow()
                 }
-                Picker("图形性能", selection: Binding(get: { t.gpuCap.isEmpty ? "auto" : t.gpuCap }, set: { store.write("gpu-cap", $0, "图形策略") })) {
-                    Text("自动").tag("auto"); Text("静音 · 800 MHz").tag("silent"); Text("节能 · 1200 MHz").tag("eco")
-                    Text("动态 · 允许电池满频").tag("race-max"); Text("最高性能").tag("max")
-                }
-            }
-        }
-    }
-
-    @ViewBuilder private var display: some View {
-        Section("内置 OLED 显示器") {
-            if t.displayW > 0 { LabeledContent("当前模式", value: "\(t.displayW) × \(t.displayH) · \(Int(t.displayHz.rounded())) Hz") }
-            if let enabled = t.drrOn {
-                Toggle("自动调节刷新率", isOn: Binding(get: { store.drrRequest ?? enabled }, set: store.requestDRR))
-                    .disabled(store.drrRequest != nil)
-            }
-            Button("打开显示器设置…") { openSettings("Displays-Settings.extension") }
-        }
-        Section("颜色") {
-            if t.gammaReady {
-                HStack {
-                    Text("暗部亮度"); Spacer()
-                    Button("提亮") { store.run("已提亮暗部") { try ControlBridge.hardwareGamma(true) } }
-                    Button("恢复默认") { store.run("已恢复默认亮度曲线") { try ControlBridge.hardwareGamma(false) } }
-                }
-            }
-            LabeledContent("面板色彩描述文件") {
-                Button(ControlBridge.iccInstalled ? "移除" : "安装") {
-                    do { try ControlBridge.setICC(!ControlBridge.iccInstalled); store.say(ControlBridge.iccInstalled ? "请在显示器设置中选择新描述文件" : "已移除") }
-                    catch { store.say(error.localizedDescription) }
+                ActionTile(icon: "power", title: "退出", tint: XYTheme.coral) {
+                    NSApp.terminate(nil)
                 }
             }
         }
-    }
-
-    @ViewBuilder private var network: some View {
-        Section("Wi-Fi") {
-            LabeledContent("网络接口", value: t.wifiUp ? "已开启" : "已关闭")
-            Picker("连接偏好", selection: Binding(get: { t.xyWifi }, set: { store.write("xy101-wifi", $0, "连接偏好") })) {
-                Text("自动").tag("auto"); Text("优先网速").tag("speed"); Text("优先隔空投送").tag("sharing")
-            }
-        }
-        Section {
-            Button("打开 Wi-Fi 设置…") { openSettings("wifi-settings-extension") }
-            Button("打开蓝牙设置…") { openSettings("BluetoothSettings") }
-        }
-    }
-
-    @ViewBuilder private var general: some View {
-        Section {
-            Picker("菜单栏显示", selection: $store.style) {
-                ForEach(StatusBarStyle.allCases) { Text($0.rawValue).tag($0) }
-            }
-            Toggle("在终端中验证管理员身份", isOn: $terminalAuth)
-        }
-        Section("诊断") {
-            ForEach(store.healthItems.filter { $0.level != .ok }) { issue in
-                Label(issue.text, systemImage: "exclamationmark.triangle").foregroundStyle(.secondary)
-            }
-            Button("导出诊断报告…") { MachineAudit.export(t, store: store) }
-        }
-    }
-
-    private func openSettings(_ pane: String) {
-        if let url = URL(string: "x-apple.systempreferences:com.apple." + pane) { NSWorkspace.shared.open(url) }
+        .padding(12)
+        .background(XYTheme.insetFill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(XYTheme.insetStroke, lineWidth: 1)
+        )
+        .padding(12)
     }
 }
 
-struct EnergyPicker: View {
+private struct SidebarHealthDot: View {
     @ObservedObject var store: TelemetryStore
-    private var value: String {
-        let t = store.telemetry
-        if t.xyProfile == "original" { return "original" }
-        if t.xyProfile == "cool" { return "eco" }
-        return t.lab.tier == "sprint" ? "perf" : "balanced"
-    }
+
     var body: some View {
-        Picker("电源模式", selection: Binding(get: { value }, set: store.applyPreset)) {
-            Text("节能").tag("eco"); Text("均衡").tag("balanced"); Text("性能").tag("perf"); Text("默认").tag("original")
-        }.disabled(store.busy)
+        if store.worstLevel != .ok {
+            Circle()
+                .fill(store.worstLevel.color)
+                .frame(width: 6, height: 6)
+        }
     }
 }
+
+// MARK: - Compact popover on left click
 
 struct ControlCenterView: View {
     @ObservedObject var store: TelemetryStore
-    weak var statusBar: StatusBarController?
+    let statusBar: StatusBarController
+    private var t: Telemetry { store.telemetry }
+    private func open(_ page: SidebarSection) {
+        statusBar.openMainWindow()
+        DispatchQueue.main.async { NotificationCenter.default.post(name: .xingyaoSelectSection, object: page.rawValue) }
+    }
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(spacing: 13) {
             HStack {
-                Text("星耀 14").font(.headline); Spacer()
-                Label("\(store.telemetry.battPct)%", systemImage: store.telemetry.battExternal ? "powerplug" : "battery.75percent")
-                    .foregroundStyle(.secondary)
+                BrandMark(size: 25)
+                Text("星耀 14").font(.headline)
+                Spacer()
+                Label("\(t.battPct)%", systemImage: t.battExternal ? "bolt.fill" : "battery.75percent").monospacedDigit()
+                Button { open(.settings) } label: { Image(systemName: "gearshape").frame(width: 24,height: 24) }.buttonStyle(.plain).help("设置")
             }
-            EnergyPicker(store: store).pickerStyle(.menu)
-            SoundPicker(sound: store.sound)
-            Divider()
-            Button("打开控制中心…") { statusBar?.openMainWindow() }.frame(maxWidth: .infinity)
-        }.padding(18).frame(width: 320, height: 224)
+            VStack(alignment: .leading,spacing: 10) {
+                HStack(alignment: .bottom) {
+                    VStack(alignment:.leading,spacing: 3) {
+                        Text(t.battExternal ? "APU 功耗" : "整机功耗").font(.caption).foregroundStyle(.secondary)
+                        Text(String(format:"%.1f W",t.liveWatts)).font(.system(size:26,weight:.semibold,design:.rounded))
+                    }
+                    Sparkline(samples:store.powerHistory,tint:XYTheme.mint,maxValue:max(15,store.powerHistory.max() ?? 0)).frame(height:40)
+                }
+                Divider()
+                HStack { Text("GPU  \(t.gfxClk) MHz"); Spacer(); Text("\(Int(t.gfxTemp)) °C"); Spacer(); Text("\(Int(t.displayHz.rounded())) Hz") }.font(.callout).monospacedDigit()
+            }.padding(14).background(.background.opacity(0.7),in:RoundedRectangle(cornerRadius:16))
+            HStack(spacing:8) {
+                preset("eco","节能","leaf.fill",XYTheme.mint)
+                preset("balanced","均衡","dial.medium.fill",XYTheme.sky)
+                preset("perf","性能","flame.fill",XYTheme.coral)
+            }.disabled(store.busy)
+            VStack(spacing:0) {
+                row(.power,"CPU 调度",t.lab.scheduler)
+                Divider()
+                row(.display,"动态刷新率",t.drrOn.map { $0 ? "已开启" : "已关闭" } ?? "未读取")
+                Divider()
+                row(.audio,"Nahimic 音效",SpeakerController.names[store.sound.mode+1])
+                Divider()
+                row(.network,"无线网络",t.wirelessSummary)
+            }.padding(.horizontal,12).background(.background.opacity(0.7),in:RoundedRectangle(cornerRadius:16))
+            Button { open(.dashboard) } label: {
+                HStack { Text(store.toast.isEmpty ? "打开总览仪表盘" : store.toast).lineLimit(1); Spacer(); Image(systemName:"arrow.up.right") }.padding(.horizontal,6).contentShape(Rectangle())
+            }.buttonStyle(.plain).font(.headline)
+        }.padding(16).frame(width:364,height:454).background(.regularMaterial)
+    }
+    private func preset(_ key:String,_ title:String,_ icon:String,_ color:Color)->some View {
+        Button { store.applyPreset(key) } label: {
+            Label(title,systemImage:icon).font(.system(size:13,weight:.semibold)).frame(maxWidth:.infinity,minHeight:40).background(color.opacity(0.14),in:RoundedRectangle(cornerRadius:12))
+        }.buttonStyle(.plain)
+    }
+    private func row(_ page:SidebarSection,_ title:String,_ value:String)->some View {
+        Button { open(page) } label: {
+            HStack { Image(systemName:page.icon).foregroundStyle(page.tint).frame(width:20); Text(title); Spacer(); Text(value).font(.callout).foregroundStyle(.secondary).lineLimit(1); Image(systemName:"chevron.right").font(.caption2).foregroundStyle(.tertiary) }.frame(height:40).contentShape(Rectangle())
+        }.buttonStyle(.plain)
     }
 }
