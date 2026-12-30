@@ -460,7 +460,7 @@ struct DisplayCard: View {
                             store.requestDRR(enabled)
                         })).toggleStyle(.switch).disabled(t.drrOn == nil || store.drrRequest != nil)
                     }
-                    Text(store.drrRequest != nil ? "正在应用，等待驱动确认…" : (t.drrOn == nil ? "驱动未提供 DRR 接口" : t.drrDetail))
+                    Text(store.drrRequest != nil ? store.drrProgress : (t.drrOn == nil ? "驱动未提供 DRR 接口" : t.drrDetail))
                         .font(.caption).foregroundStyle(XYTheme.textSecondary)
                     SettingRow(label: "硬件 Gamma") {
                         Button("提亮暗部") { store.run("已验证硬件曲线") { try ControlBridge.hardwareGamma(true) } }

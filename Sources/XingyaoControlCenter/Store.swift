@@ -205,29 +205,53 @@ final class TelemetryStore: ObservableObject {
     }
 
     @Published var drrRequest: Bool?
+    @Published var drrProgress = ""
     func requestDRR(_ enabled: Bool) {
         guard drrRequest == nil else { return }
+        drrProgress = "正在保存 DRR 设置…"
         drrRequest = enabled
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            var message = "DRR 未确认，请检查电源管理服务"
             do {
                 try ControlBridge.write("drr", enabled ? "1" : "0", from: nil)
-                for _ in 0..<60 {
-                    if sysctlInt("debug.phxfb_drr") == (enabled ? 1 : 0) && (!enabled || (sysctlInt("debug.phxfb_drr_auto") == 1 && sysctlInt("debug.phxfb_drr_hz") == 0)) {
-                        message = enabled ? "DRR 自动调节已开启" : "DRR 已关闭"
-                        break
-                    }
-                    Thread.sleep(forTimeInterval: 0.25)
-                }
-            } catch { message = error.localizedDescription }
-            let result = message
+                self?.confirmDRR(DRRConfirmation(enabled, at: ProcessInfo.processInfo.systemUptime))
+            } catch { self?.finishDRR(error.localizedDescription) }
+        }
+    }
+
+    private func confirmDRR(_ request: DRRConfirmation) {
+        var next = request
+        let fm = FileManager.default
+        let pending = fm.fileExists(atPath: "/var/db/phxboot.pending") || fm.fileExists(atPath: "/var/db/vcnboot.pending")
+        let phase = next.check(now: ProcessInfo.processInfo.systemUptime, pending: pending,
+            disabled: fm.fileExists(atPath: "/Users/Shared/gpu/phxboot-off") || fm.fileExists(atPath: "/Users/Shared/gpu/cppc-off"),
+            saved: ControlBridge.read("drr"), enabled: sysctlInt("debug.phxfb_drr"),
+            automatic: sysctlInt("debug.phxfb_drr_auto"), overrideHz: sysctlInt("debug.phxfb_drr_hz"))
+        switch phase {
+        case .boot, .waiting:
+            let text = phase == .boot ? "设置已保存，启动保护结束后自动应用" : "设置已保存，正在等待驱动确认…"
             DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                self.telemetry.drrOn = sysctlInt("debug.phxfb_drr").map { $0 == 1 }
-                self.drrRequest = nil
-                self.say(result)
-                self.refresh()
+                if self?.drrProgress != text { self?.drrProgress = text }
             }
+            let snapshot = next
+            pollQueue.asyncAfter(deadline: .now() + (phase == .boot ? 3.0 : 1.0)) { [weak self] in
+                self?.confirmDRR(snapshot)
+            }
+        case .confirmed: finishDRR(request.requested ? "DRR 自动调节已开启" : "DRR 已关闭")
+        case .replaced: finishDRR("DRR 设置已被其他操作更改")
+        case .blocked: finishDRR("设置已保存，图形或电源服务已停用")
+        case .expired: finishDRR("设置已保存，驱动尚未确认，请检查启动保护和电源服务")
+        }
+    }
+
+    private func finishDRR(_ message: String) {
+        let actual = sysctlInt("debug.phxfb_drr").map { $0 == 1 }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.telemetry.drrOn = actual
+            self.drrRequest = nil
+            self.drrProgress = ""
+            self.say(message)
+            self.refresh()
         }
     }
 
