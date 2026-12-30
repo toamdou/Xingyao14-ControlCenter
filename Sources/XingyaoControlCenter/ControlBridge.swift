@@ -22,7 +22,7 @@ enum ControlBridge {
     static let ctlDir = "/Users/Shared/gpu/ctl"
 
     static let allowedFiles: Set<String> = [
-        "ecore", "clpc", "choose-cpu", "r20-sleep", "cppc-mode", "cppc-boost", "gpu-cap", "gfxoff", "idle-cstate",
+        "xy101-profile", "key-idle", "ecore", "clpc", "choose-cpu", "r20-sleep", "cppc-mode", "cppc-boost", "gpu-cap", "gfxoff", "idle-cstate",
         "irq-fence", "surf-sync", "vcn", "awdl", "xy101-wifi", "zerocopy", "drr", "repair"
     ]
 
@@ -67,6 +67,11 @@ enum ControlBridge {
         guard read(name) == value else { throw BridgeError.failed("策略回读不一致") }
     }
 
+    static func lamp54(_ before:Int,_ target:Int)throws {
+        guard (0...2).contains(before),(0...2).contains(target),sysctlInt("debug.xy54_light")==before,sysctlInt("debug.phxfb_bl_dark")==0,sysctlInt("debug.xy47_lamp")==(-1) else {throw BridgeError.failed("灯光状态已变化或正在休眠")}
+        try runAdmin("/usr/sbin/sysctl -w debug.xy54_light=\(before*10+target)",from:nil)
+        guard sysctlInt("debug.xy24_kb")==target else {throw BridgeError.failed("灯光回读未确认")}
+    }
     static func applyChargeLimit(_ target: Int) throws {
         guard target == 0 || target == 80 else {
             throw BridgeError.invalidValue("charge limit=\(target)")
@@ -109,12 +114,12 @@ enum ControlBridge {
         try runAdmin("/Users/Shared/gpu/xywake --action \(key) \(value)", from:nil)
     }
     static func policy(_ kind:String,_ value:String) throws {
-        let choices=["ecore":["auto","0","1","2","2-eco","2-nom"],"clpc":["auto","eco","sprint","off","1","0"],"choose":["auto","off","1","0"],"sleep":["board","media","safe"],"preset":["balanced","eco","perf","original"]]
+        let choices=["key-idle":["0","5","15","30","60","300"],"ecore":["auto","0","1","2","2-eco","2-nom"],"clpc":["auto","eco","sprint","off","1","0"],"choose":["auto","off","1","0"],"sleep":["board","media","safe"],"preset":["quiet","adaptive","balanced","eco","perf","original"]]
         guard choices[kind]?.contains(value)==true else {throw BridgeError.invalidValue(kind)}
         try runAdmin("/usr/bin/python3 -IB /Users/Shared/gpu/r20-policy.py \(kind) \(value)",from:nil)
     }
     static func refreshRate(forPreset preset:String)->Double? {
-        preset == "original" ? nil : (preset == "eco" ? 60 : 120)
+        ["original","quiet","adaptive"].contains(preset) ? nil : (preset == "eco" ? 60 : 120)
     }
     static func applyPreset(_ preset:String,from window:NSWindow?) throws {try policy("preset",preset)}
     static func hardwareGamma(_ enabled: Bool) throws {

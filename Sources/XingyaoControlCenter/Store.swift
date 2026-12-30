@@ -117,6 +117,10 @@ final class TelemetryStore: ObservableObject {
         gentleCount = gentle.cagedAppCount
     }
     @Published var telemetry = Telemetry()
+    @Published var board54=Board54()
+    let history54=History54()
+    let care54=PanelCare54()
+    private var prior54=Board54()
     @Published var powerHistory: [Double] = Array(repeating: 0, count: 40)
     @Published var tempHistory: [Double] = Array(repeating: 0, count: 40)
     @Published var healthItems: [HealthItem] = []
@@ -148,6 +152,7 @@ final class TelemetryStore: ObservableObject {
 
     func stop() {
         gentle.setEnabled(false)
+        care54.update(board54,telemetry,stop:true)
         sound.flush()
         timer?.invalidate()
         timer = nil
@@ -161,11 +166,22 @@ final class TelemetryStore: ObservableObject {
         pollQueue.async { [weak self] in
             guard let self = self else { return }
             let snap = self.collector.collect()
+            self.prior54.update(snap)
+            let board=self.prior54
             let items = evaluateHealth(snap)
             let worst = items.map(\.level).max(by: { $0.rawValue < $1.rawValue }) ?? .ok
             let writable = ControlBridge.ctlIsWritable
             DispatchQueue.main.async {
                 self.inFlight = false
+                let old=self.board54
+                self.board54=board
+                self.history54.accept(board,snap)
+                self.care54.update(board,snap)
+                if UserDefaults.standard.bool(forKey:"showKeys54"),old.fresh,board.fresh,old.cycle==board.cycle {
+                    if old.mode != board.mode {self.say("Fn+X · "+board.mode)}
+                    if old.fields["kb"] != board.fields["kb"] {self.say("键盘灯 · "+board.text("kb"))}
+                    if old.fields["kbfn"] != board.fields["kbfn"] {self.say("Fn 锁 · "+board.bit("kbfn"))}
+                }
                 self.telemetry = snap
                 self.followPanel()
                 self.updateGentle()
@@ -290,6 +306,7 @@ final class TelemetryStore: ObservableObject {
     }
 
     func applyPreset(_ preset: String) {
+        if telemetry.lab.power.hasPrefix("epp ") {say("请先退出手动 EPP");return}
         guard !busy else { return }
         busy = true
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -300,7 +317,7 @@ final class TelemetryStore: ObservableObject {
                 if sysctlInt("debug.phxfb_drr") == 0, let hz = ControlBridge.refreshRate(forPreset: preset) {
                     if !ControlBridge.setRefreshRate(hz) { self.say("已保存电源策略，刷新率切换未确认"); self.refresh(); return }
                 }
-                let label = ["eco": "超级续航", "balanced": "智能均衡", "perf": "满血性能", "original": "原厂"][preset] ?? preset
+                let label = ["quiet":"安静","adaptive":"自适应","eco": "超级续航", "balanced": "智能均衡", "perf": "满血性能", "original": "原厂"][preset] ?? preset
                 self.say("已保存\(label)预设，等待实际读数")
                 self.refresh()
             } catch {

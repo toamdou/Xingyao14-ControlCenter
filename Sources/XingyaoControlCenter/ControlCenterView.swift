@@ -136,7 +136,7 @@ struct MainDashboardContent: View {
             PageHeader(section: selection, store: store)
             switch selection {
             case .dashboard: DashboardView(store: store)
-            case .power: PowerLabCard(store: store); PowerCard(store: store)
+            case .power: Platform54(store: store); PowerLabCard(store: store); PowerCard(store: store)
             case .display: DisplayCard(store: store)
             case .network: ConnectivityCard(store: store)
             case .media: MediaCard(store: store)

@@ -39,7 +39,7 @@ struct PowerLab {
         return cycles==0 ? "已配置 · 等待自然睡眠" : "已睡眠 · 未记录驻留"
     }
     var masks:String { ["phxs0ix_d3hot","phx_pm_dcn_s0i3","phx_pm_vcn_s0i3"].map(n).joined(separator:" / ") }
-    var expected:String { ["board":"64 / 3 / 0","media":"0 / 3 / 0","safe":"0 / 0 / 0"][sleepMode] ?? "未知" }
+    var expected:String { ["board":sysctlInt("debug.xy54_temp") == nil ? "64 / 3 / 0":"64 / 127 / 1（保护时 3 / 0）","media":"0 / 3 / 0","safe":"0 / 0 / 0"][sleepMode] ?? "未知" }
     var scheduler:String { dynamic ? "动态调度" : values["phxs0ix_clpc"] == 0 ? "内核调度已关闭" : (power.hasPrefix("epp ") ? "手动 "+power.uppercased() : "观测或保护中") }
 }
 
