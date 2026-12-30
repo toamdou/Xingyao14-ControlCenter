@@ -167,6 +167,7 @@ final class TelemetryStore: ObservableObject {
             DispatchQueue.main.async {
                 self.inFlight = false
                 self.telemetry = snap
+                self.followPanel()
                 self.updateGentle()
                 self.healthItems = items
                 self.worstLevel = worst
@@ -204,10 +205,24 @@ final class TelemetryStore: ObservableObject {
         }
     }
 
+    @Published var panelPolicy = PanelPolicy(rawValue: UserDefaults.standard.string(forKey:"xyPanelPolicy") ?? "") ?? .manual {
+        didSet { UserDefaults.standard.set(panelPolicy.rawValue,forKey:"xyPanelPolicy"); lastPanelTarget = 0 }
+    }
+    private var lastPanelTarget = 0.0
+    private func followPanel() {
+        guard panelPolicy != .manual, drrRequest == nil, telemetry.drrOn == false, telemetry.battPresent,
+              let id = Screens.panel, CGDisplayIsActive(id) != 0, CGDisplayIsAsleep(id) == 0,
+              let current = CGDisplayCopyDisplayMode(id), !FileManager.default.fileExists(atPath:"/var/db/phxboot.pending"), !FileManager.default.fileExists(atPath:"/var/db/vcnboot.pending") else { lastPanelTarget=0;return }
+        let busy = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType:CGEventType(rawValue: UInt32.max) ?? .keyDown) < 5
+        let hz = (panelPolicy == .supply ? telemetry.battExternal : busy) ? 120.0 : 60.0
+        guard hz != lastPanelTarget else { return }; lastPanelTarget=hz
+        if abs(current.refreshRate-hz)>1 && !ControlBridge.setRefreshRate(hz,display:id,temporary:true) { say("当前分辨率无法切换指定刷新率") }
+    }
     @Published var drrRequest: Bool?
     @Published var drrProgress = ""
     func requestDRR(_ enabled: Bool) {
         guard drrRequest == nil else { return }
+        if enabled { panelPolicy = .manual }
         drrProgress = "正在保存 DRR 设置…"
         drrRequest = enabled
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -282,7 +297,7 @@ final class TelemetryStore: ObservableObject {
             defer { DispatchQueue.main.async { self.busy = false } }
             do {
                 try ControlBridge.applyPreset(preset, from: nil)
-                if let hz = ControlBridge.refreshRate(forPreset: preset) {
+                if sysctlInt("debug.phxfb_drr") == 0, let hz = ControlBridge.refreshRate(forPreset: preset) {
                     if !ControlBridge.setRefreshRate(hz) { self.say("已保存电源策略，刷新率切换未确认"); self.refresh(); return }
                 }
                 let label = ["eco": "超级续航", "balanced": "智能均衡", "perf": "满血性能", "original": "原厂"][preset] ?? preset

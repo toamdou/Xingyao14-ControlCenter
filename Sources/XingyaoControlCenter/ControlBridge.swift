@@ -124,15 +124,19 @@ enum ControlBridge {
     // MARK: Display
 
     @discardableResult
-    static func setRefreshRate(_ targetHz: Double) -> Bool {
-        let did = CGMainDisplayID()
+    static func external(_ port:String,_ key:String,_ value:Int) throws {
+        guard ["hdmi","dp","dp2"].contains(port), ["brightness","volume"].contains(key), (0...100).contains(value) else { throw BridgeError.invalidValue(port) }
+        try runAdmin("/Users/Shared/gpu/xyctl display \(port) \(key) \(value)",from:nil)
+    }
+    static func setRefreshRate(_ targetHz: Double, display:CGDirectDisplayID? = nil, temporary:Bool = false) -> Bool {
+        guard let did = display ?? Screens.panel, CGDisplayIsOnline(did) != 0, CGDisplayIsAsleep(did) == 0 else { return false }
         guard let cur = CGDisplayCopyDisplayMode(did) else { return false }
         let opts: CFDictionary = [kCGDisplayShowDuplicateLowResolutionModes as String: kCFBooleanTrue!] as CFDictionary
         guard let modes = CGDisplayCopyAllDisplayModes(did, opts) as? [CGDisplayMode] else { return false }
         var best: CGDisplayMode?
         var bestDiff = Double.greatestFiniteMagnitude
         for m in modes {
-            if m.width == cur.width && m.height == cur.height &&
+            if m.isUsableForDesktopGUI() && m.width == cur.width && m.height == cur.height &&
                m.pixelWidth == cur.pixelWidth && m.pixelHeight == cur.pixelHeight {
                 let diff = abs(m.refreshRate - targetHz)
                 if diff < bestDiff && diff < 2.0 {
@@ -148,7 +152,7 @@ enum ControlBridge {
             CGCancelDisplayConfiguration(cfg)
             return false
         }
-        if CGCompleteDisplayConfiguration(cfg, .permanently) != .success {
+        if CGCompleteDisplayConfiguration(cfg, temporary ? .forSession : .permanently) != .success {
             CGCancelDisplayConfiguration(cfg)
             return false
         }
