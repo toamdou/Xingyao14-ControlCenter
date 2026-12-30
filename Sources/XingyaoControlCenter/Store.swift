@@ -291,21 +291,6 @@ final class TelemetryStore: ObservableObject {
         run("\(label) 已下发") { try ControlBridge.write(name, value, from: nil) }
     }
 
-    func setChargeLimit(_ limit: Int) {
-        guard limit == 0 || limit == 80 else { return }
-        let enabling = limit == 80
-        let title = enabling ? "开启 80% 充电上限" : "恢复 100% 充电"
-        let message = enabling
-            ? "将把 debug.xingyao_charge_limit 设为 80，让电池充电停在 80% 左右以减缓老化。需要管理员授权，驱动仅接受 0 或 80，写入后会回读校验；失败会尝试恢复原策略。"
-            : "将把 debug.xingyao_charge_limit 设为 0，取消 80% 上限并允许充满。需要管理员授权，写入后会回读校验。"
-        confirm(title, message) {
-            self.run(enabling ? "已设置 80% 充电上限" : "已恢复 100% 充电") {
-                try ControlBridge.applyChargeLimit(limit)
-                self.collector.invalidateChargeCache()
-            }
-        }
-    }
-
     func applyPreset(_ preset: String) {
         guard !busy else { return }
         busy = true
