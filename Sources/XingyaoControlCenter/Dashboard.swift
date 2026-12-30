@@ -131,7 +131,7 @@ struct DashboardView: View {
                     MetricCell(label: "Socket 平均", value: "\(t.socketMwAvg) mW")
                     MetricCell(label: "GFX / SoC 温度", value: "\(Int(t.gfxTemp))° / \(Int(t.socTemp))°")
                     MetricCell(label: "GPU 占用", value: "\(t.gfxBusy)%")
-                    MetricCell(label: "GPU 上限", value: "\(t.effectiveGpuCap) MHz")
+                    MetricCell(label: "GPU 已下发上限", value: t.gpuLimit)
                     MetricCell(label: "GFXOFF", value: t.gfxoff == 1 ? "开启 · \(t.gfxoffState)" : "关闭")
                     MetricCell(label: "电池瞬时功率", value: String(format: "%.1f W", t.battWatts))
                     MetricCell(label: "循环 / 满充容量", value: "\(t.battCycle) 次 · \(t.battFullMah) mAh")

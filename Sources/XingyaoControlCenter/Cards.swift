@@ -269,8 +269,15 @@ struct PowerCard: View {
             SurfaceCard {
                 VStack(spacing: 14) {
                     CardHeader(icon: "speedometer", title: "GPU 上限与空闲状态",
-                               subtitle: "频率上限在开机保护期结束后生效",
-                               status: "\(t.gfxClk) / \(t.effectiveGpuCap) MHz", tint: XYTheme.violet)
+                               subtitle: t.gpuPolicy,
+                               status: "\(t.gfxClk) MHz · \(t.gpuLimit)", tint: t.rangeApplied ? XYTheme.violet : XYTheme.amber)
+                    HStack {
+                        Text("驱动已下发下限 / 上限")
+                        Spacer()
+                        Text(t.rangeApplied ? "\(t.hardMin) / \(t.softMax) MHz" : "未确认")
+                        Divider().frame(height:12)
+                        Text("升频 / 回落  \(t.boosts.map(String.init) ?? "—") / \(t.drops.map(String.init) ?? "—")")
+                    }.font(.callout).monospacedDigit().foregroundStyle(.secondary)
                     SettingRow(label: "GPU 频率上限") {
                         HStack(spacing: 8) {
                             Chip(title: "原厂自动", value: "factory", current: selectedGpuCap, tint: XYTheme.violet) {
@@ -807,7 +814,7 @@ struct SettingsCard: View {
                     HStack(alignment: .top, spacing: 8) {
                         BrandMark(size: 26)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("星耀 14 控制中心 · R35")
+                            Text("星耀 14 控制中心 · R36")
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(XYTheme.textSecondary)
                             Text("左键点击菜单栏图标打开快速面板；右键可打开主界面或退出。遥测数据每 2 秒在后台采样。")

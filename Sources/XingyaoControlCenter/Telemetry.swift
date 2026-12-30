@@ -120,12 +120,14 @@ struct Telemetry {
     var zcMode: String {
         if zcEnabled < 0 { return "等待读取驱动" }
         if zcEnabled == 1 { return zcPermanent ? "持续零拷贝" : "零拷贝已开启" }
+        if lab.zcOff { return "SSE · 保护停用" }
         return zcWaiting ? "启动保护中" : "SSE 送显"
     }
     var zcSummary: String {
         if zcEnabled < 0 { return "当前无法读取送显状态" }
         if zcEnabled == 1 { return "本次启动累计翻页 \(zcFlips) 次 · 故障 \(zcFaults) 次" }
-        if zcWaiting { return "桌面稳定后自动接管，当前使用 SSE" }
+        if lab.zcOff { return "持续零拷贝已被保护标记停用，当前通过 SSE 复制画面。" }
+        if zcWaiting { return "桌面启动保护中，当前使用 SSE" }
         return "零拷贝已关闭 · 累计送显 \(iopOk) 帧"
     }
     var zcPermanent = false
@@ -200,7 +202,16 @@ struct Telemetry {
 
     var gfxTemp: Double { Double(gfxTempC) / 100.0 }
     var socTemp: Double { Double(socTempC) / 100.0 }
-    var effectiveGpuCap: Int { gfxMax > 0 ? gfxMax : 2700 }
+    var dpmMin = 0, dpmMax = 0, softMax = 0, hardMin = 0
+    var boosts: Int?, drops: Int?
+    var dpmValid: Bool { dpmMin >= 100 && dpmMax > dpmMin && dpmMax <= 4000 }
+    var rangeApplied: Bool { dpmValid && hardMin >= dpmMin && hardMin <= softMax && softMax <= dpmMax }
+    var gpuLimit: String { rangeApplied ? "\(softMax) MHz" : (dpmValid ? "未下发" : "范围未就绪") }
+    var gpuPolicy: String {
+        let request = gfxMax > 0 ? "\(gfxMax) MHz" : "固件默认"
+        let range = dpmValid ? "\(dpmMin)–\(dpmMax) MHz" : "未取得，跳过驱动调频"
+        return "请求上限 \(request) · 固件范围 \(range)"
+    }
 }
 
 final class TelemetryCollector {
@@ -244,6 +255,12 @@ final class TelemetryCollector {
         t.coreMwAvg = sysctlInt("debug.phx_pm_core_mw_avg") ?? 0
         t.socMw = sysctlInt("debug.phx_pm_soc_mw") ?? 0
         t.gfxClk = sysctlInt("debug.phx_pm_gfxclk") ?? 0
+        t.dpmMin = sysctlInt("debug.phx_pm_dpm_min") ?? 0
+        t.dpmMax = sysctlInt("debug.phx_pm_dpm_max") ?? 0
+        t.hardMin = sysctlInt("debug.phx_pm_hardmin") ?? 0
+        t.softMax = sysctlInt("debug.phx_pm_softmax") ?? 0
+        t.boosts = sysctlInt("debug.phx_pm_race_boosts")
+        t.drops = sysctlInt("debug.phx_pm_race_drops")
         t.gfxMax = sysctlInt("debug.phx_pm_gfx_max") ?? 0
         t.gfxBusy = sysctlInt("debug.phx_pm_busy") ?? 0
         t.gfxTempC = Double(sysctlInt("debug.phx_pm_gfx_temp") ?? 0)

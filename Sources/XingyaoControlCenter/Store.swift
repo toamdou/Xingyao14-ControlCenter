@@ -50,8 +50,13 @@ func evaluateHealth(_ t: Telemetry) -> [HealthItem] {
     if t.lab.values["phxs0ix_sleeps",default:0]>0 && t.lab.values["phxs0ix_s0i3_last_us"]==0 {
         items.append(HealthItem(level:.warn,text:"上次睡眠无 S0i3 驻留 · \(t.lab.blockers)"))
     }
+    let policyRequested = (t.lab.values["phx_pm_mode"] ?? 0) != 0
+    items.append(HealthItem(level: !t.dpmValid || (policyRequested && !t.rangeApplied) ? .warn : .ok,
+                            text: "GPU 调频 · " + t.gpuPolicy + " · 已下发上限 " + t.gpuLimit))
     if t.zcFaults > 0 {
         items.append(HealthItem(level: .error, text: "送显：零拷贝异常 \(t.zcFaults) 次（请检查是否已回退 SSE）"))
+    } else if t.lab.zcOff && t.zcEnabled == 0 {
+        items.append(HealthItem(level: .warn, text: t.zcSummary))
     } else if t.iopOk > 0 {
         items.append(HealthItem(level: .ok, text: "送显累计 \(t.iopOk) 帧 · \(t.zcMode)"))
     } else {
