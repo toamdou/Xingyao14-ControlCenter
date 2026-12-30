@@ -29,7 +29,7 @@ enum ControlBridge {
     static let allowedValues: [String: Set<String>] = [
         "cppc-mode":   ["auto", "epp 0", "epp 64", "epp 128", "epp 160", "epp 192", "epp 208", "epp 224", "epp 255"],
         "cppc-boost":  ["0", "1", ""],
-        "gpu-cap":     ["auto", "eco", "silent", "max", ""],
+        "gpu-cap":     ["auto", "race-max", "eco", "silent", "max", ""],
         "gfxoff":      ["0", "1", ""],
         "idle-cstate": ["auto", "0", "1", "2", "3"],
         "irq-fence":   ["0", "1", ""],

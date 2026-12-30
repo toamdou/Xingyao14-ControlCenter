@@ -189,7 +189,7 @@ struct PowerCard: View {
     private var idleCstateValue: String { ControlBridge.read("idle-cstate") ?? "auto" }
     private var selectedGpuCap: String {
         let cap = t.gpuCap.isEmpty ? "auto" : t.gpuCap
-        return ["auto", "eco", "silent", "max"].contains(cap) ? cap : "auto"
+        return ["auto", "race-max", "eco", "silent", "max"].contains(cap) ? cap : "auto"
     }
 
     var body: some View {
@@ -279,6 +279,16 @@ struct PowerCard: View {
                             }
                             Chip(title: "满血 2700 MHz", value: "max", current: selectedGpuCap, tint: XYTheme.violet) {
                                 store.write("gpu-cap", "max", "GPU 解除封顶")
+                            }
+                        }
+                    }
+                    SettingRow(label: "动态模式 · 电池突发上限") {
+                        HStack {
+                            Chip(title: "1500 MHz", value: "auto", current: selectedGpuCap, tint: XYTheme.violet) {
+                                store.write("gpu-cap", "auto", "自动动态调频")
+                            }
+                            Chip(title: "2700 MHz", value: "race-max", current: selectedGpuCap, tint: XYTheme.violet) {
+                                store.write("gpu-cap", "race-max", "动态调频 · 放开电池突发上限")
                             }
                         }
                     }
