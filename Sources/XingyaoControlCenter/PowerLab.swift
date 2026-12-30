@@ -2,12 +2,14 @@ import SwiftUI
 import IOKit
 
 struct PowerLab {
+    var actions = PowerActions()
     var values = [String:Int]()
     var ecore = "auto", clpc = "", idle = "", vm = "", blockers = "—", power = "—", tier = "auto", placement = "auto", sleepMode = "board"
     var disabled = false, mediaGuard = false, zcOff = false
     static let keys = "phxs0ix_ecore_cnt phxs0ix_ecore_max_perf phxs0ix_clpc_dc_max_fg phxs0ix_clpc_dc_max_norm phxs0ix_gpio_pin2 phxs0ix_swdrips_last_us phxs0ix_last_ms phxs0ix_clpc phxs0ix_clpc_ac phxs0ix_choose_cpu phxs0ix_choose_pack phxs0ix_choose_bg_smt phxs0ix_clpc_down_hold_us phxs0ix_clpc_therm_c phxs0ix_clpc_therm_en phxs0ix_cstate phxs0ix_oshint phxs0ix_sleeps phxs0ix_s0i3_hints phxs0ix_s0i3_last_us phxs0ix_s0i3_total_us phxs0ix_d3hot phxs0ix_d3hot_count phxs0ix_gpe_mask phxs0ix_gpio_wake phxs0ix_ec_ready phxs0ix_hpetfix phxs0ix_no_rtc_wake phxs0ix_rsmu_auto phx_pm_dcn_s0i3 phx_pm_dcn_s0i3_rc phx_pm_vcn_s0i3 phx_pm_gfxoff_delay_ms phx_pm_race_idle_cap phx_pm_mode phx_wake_flags phx_wake_stage phx_wake_fence_ok phx_deep_idle_resume phx_pm_throttler phx_tlb_defer phx_vm_frag phxs0ix_pm1_sts_wake phxs0ix_gpe0_sts_wake phxs0ix_s0i3_status".split(separator:" ").map(String.init)
     static func collect() -> PowerLab {
         var p=PowerLab()
+        p.actions = PowerActions.collect()
         for k in keys { p.values[k]=sysctlInt("debug."+k) }
         p.clpc=sysctlString("debug.phxs0ix_clpc_stat") ?? ""
         p.idle=sysctlString("debug.phxs0ix_idle_stat") ?? ""
@@ -80,6 +82,7 @@ struct PowerLabCard:View {
                 line("APU / 插槽平均 / 电池功率",String(format:"%.2f / %.2f / %.2f W",Double(t.apuMw)/1000,Double(t.socketMwAvg)/1000,t.battWatts))
                 Text(t.battExternal ? "外接电源 · 芯片功率不包含屏幕及其余外设" : "电池供电 · 整机估值使用电池电压和电流").font(.caption).foregroundStyle(XYTheme.textSecondary)
             }}
+            PowerActionsCard(store:store, actions:p.actions)
             SurfaceCard { VStack(spacing:13){
                 CardHeader(icon:"moon.stars",title:"S0i3 与唤醒",subtitle:"VCN 暂停深睡断电，保留显示节电和 AX210 选项。",status:p.sleepState,tint:XYTheme.violet)
                 SettingRow(label:"附加节电"){ options("sleep",p.sleepMode,[("safe","关闭"),("media","显示节电"),("board","加 AX210")]) }.disabled(p.disabled)

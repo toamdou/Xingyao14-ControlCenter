@@ -103,6 +103,11 @@ enum ControlBridge {
         throw BridgeError.failed("\(reason)；原策略为其他值（\(before)），未自动改写，请检查 debug.xingyao_charge_status")
     }
 
+    static func powerAction(_ key: String, _ value: String) throws {
+        let valid = ["press":["sleep","display"], "close":["system","sleep","display"], "open":["assist","system"]]
+        guard valid[key]?.contains(value) == true else { throw BridgeError.invalidValue(key) }
+        try runAdmin("/Users/Shared/gpu/xywake --action \(key) \(value)", from:nil)
+    }
     static func policy(_ kind:String,_ value:String) throws {
         let choices=["ecore":["auto","0","1","2","2-eco","2-nom"],"clpc":["auto","eco","sprint","off","1","0"],"choose":["auto","off","1","0"],"sleep":["board","media","safe"],"preset":["balanced","eco","perf","original"]]
         guard choices[kind]?.contains(value)==true else {throw BridgeError.invalidValue(kind)}
