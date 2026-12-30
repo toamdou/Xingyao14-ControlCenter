@@ -72,42 +72,6 @@ enum ControlBridge {
         try runAdmin("/usr/sbin/sysctl -w debug.xy54_light=\(before*10+target)",from:nil)
         guard sysctlInt("debug.xy24_kb")==target else {throw BridgeError.failed("灯光回读未确认")}
     }
-    static func applyChargeLimit(_ target: Int) throws {
-        guard target == 0 || target == 80 else {
-            throw BridgeError.invalidValue("charge limit=\(target)")
-        }
-        guard sysctlString("debug.xingyao_charge_status") != nil else {
-            throw BridgeError.failed("充电控制接口未注册：需在 boot-args 添加 -xychargeprobe -xychargewrite 并重启")
-        }
-        guard let before = sysctlInt("debug.xingyao_charge_limit") else {
-            throw BridgeError.failed("充电写入未启用：需在 boot-args 添加 -xychargewrite 并重启")
-        }
-        let cmd = "/usr/sbin/sysctl -w debug.xingyao_charge_limit=\(target)"
-        var writeError: Error?
-        do { try runAdmin(cmd, from: nil) } catch { writeError = error }
-        let after = sysctlInt("debug.xingyao_charge_limit") ?? -2
-        if after == target { return }
-
-        let reason: String
-        if let writeError = writeError {
-            reason = writeError.localizedDescription
-        } else {
-            reason = "回读校验失败（期望 \(target)，实际 \(after)）"
-        }
-        // Best-effort rollback, only to documented values 0 or 80.
-        if before == 0 || before == 80 {
-            if after != before {
-                try? runAdmin("/usr/sbin/sysctl -w debug.xingyao_charge_limit=\(before)", from: nil)
-            }
-            let restored = (sysctlInt("debug.xingyao_charge_limit") ?? -2) == before
-            if restored {
-                throw BridgeError.failed("\(reason)；已恢复原策略（\(before == 80 ? "80% 上限" : "未限制")）")
-            }
-            throw BridgeError.failed("\(reason)；恢复原策略未确认成功，请检查 debug.xingyao_charge_status")
-        }
-        throw BridgeError.failed("\(reason)；原策略为其他值（\(before)），未自动改写，请检查 debug.xingyao_charge_status")
-    }
-
     static func powerAction(_ key: String, _ value: String) throws {
         let valid = ["press":["sleep","display"], "close":["system","sleep","display"], "open":["assist","system"]]
         guard valid[key]?.contains(value) == true else { throw BridgeError.invalidValue(key) }

@@ -192,15 +192,6 @@ struct Telemetry {
     var gpuCap = ""
     var vcnMode = "full"
 
-    // Charge limit (PanelBridge PMC2 interface, only registered when boot-args enable it)
-    var chargeStatusAvailable = false
-    var chargeLimitWritable = false
-    var chargeLimit = -2          // 0 off, 80 limit, -1 unknown enabled policy, -2 unavailable
-    var chargeEnabled = 0
-    var chargeBelow = 0
-    var chargeDischargeAbove = 0
-    var chargeStatusRaw = ""
-
     var liveWatts: Double {
         if !battExternal && battPowerSmoothed >= 0.5 { return battPowerSmoothed }
         if !battExternal && abs(battWatts) >= 0.5 { return abs(battWatts) }
@@ -229,25 +220,6 @@ final class TelemetryCollector {
     private var pollingWifi = false
     private var smoothedBattPower: Double = 0
     private var smoothedOnBattery = false
-
-    struct ChargeProbe {
-        var statusAvailable = false
-        var writable = false
-        var limit = -2
-        var enabled = 0
-        var below = 0
-        var above = 0
-        var raw = ""
-    }
-    private let chargeLock = NSLock()
-    private var chargeCache = ChargeProbe()
-    private var lastChargePoll: Date = .distantPast
-
-    func invalidateChargeCache() {
-        chargeLock.lock()
-        lastChargePoll = .distantPast
-        chargeLock.unlock()
-    }
 
     func collect() -> Telemetry {
         var t = Telemetry()
@@ -403,45 +375,7 @@ final class TelemetryCollector {
         readDisplay(into: &t)
         readPanel(into: &t)
 
-        // EC-backed charge policy is read at most every 8 s (or right after a write).
-        chargeLock.lock()
-        let shouldPollCharge = now.timeIntervalSince(lastChargePoll) > 8
-        if shouldPollCharge { lastChargePoll = now }
-        let cachedCharge = chargeCache
-        chargeLock.unlock()
-        let charge: ChargeProbe
-        if shouldPollCharge {
-            let probed = Self.readChargeProbe()
-            chargeLock.lock()
-            chargeCache = probed
-            chargeLock.unlock()
-            charge = probed
-        } else {
-            charge = cachedCharge
-        }
-        t.chargeStatusAvailable = charge.statusAvailable
-        t.chargeLimitWritable = charge.writable
-        t.chargeLimit = charge.limit
-        t.chargeEnabled = charge.enabled
-        t.chargeBelow = charge.below
-        t.chargeDischargeAbove = charge.above
-        t.chargeStatusRaw = charge.raw
         return t
-    }
-
-    private static func readChargeProbe() -> ChargeProbe {
-        var p = ChargeProbe()
-        guard let st = sysctlString("debug.xingyao_charge_status") else { return p }
-        p.statusAvailable = true
-        p.raw = st.trimmingCharacters(in: .whitespacesAndNewlines)
-        p.enabled = extractIntAfter(p.raw, "enabled=") ?? 0
-        p.below = extractIntAfter(p.raw, "charge_below=") ?? 0
-        p.above = extractIntAfter(p.raw, "discharge_above=") ?? 0
-        if let lim = sysctlInt("debug.xingyao_charge_limit") {
-            p.writable = true
-            p.limit = lim
-        }
-        return p
     }
 
     private static func readCoreWLAN() -> (tx: Int, rssi: Int, channel: Int) {
