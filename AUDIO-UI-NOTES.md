@@ -9,3 +9,5 @@
 ## 实机测试
 
 在未播放音频、当前为原声且系统输出为内置扬声器时，单独编译 `Sources/XingyaoControlCenter/{AudioHAL,SpeakerController}.swift` 和 `Tests/Speaker/main.swift`。以独立测试程序名启动并传入 `--live`。测试会暂时切换四个模式，核对参数、引擎帧、切档保存和恢复默认，结束时回到原声。测试不播放音频。
+
+`bash Tests/offline.sh` 使用模拟设备验证拒写、设备断开、静音与引擎停滞。`bash Tests/live-speaker.sh --live` 执行上述实机测试。请使用独立的测试程序，不要把实机测试入口编进控制中心。
