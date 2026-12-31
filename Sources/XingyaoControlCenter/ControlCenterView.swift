@@ -7,7 +7,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
     case display = "显示与色彩"
     case network = "网络与无线"
     case media = "视频硬解"
-    case audio = "Nahimic 音效"
+    case audio = "星耀音效"
     case health = "驱动体检"
     case settings = "设置与权限"
 
@@ -46,7 +46,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         case .display: return "刷新率、色彩配置与送显模式"
         case .network: return "Wi-Fi 信号策略、AWDL 与网络修复"
         case .media: return "VCN 硬解能力、提交状态与工作模式"
-        case .audio: return "E005 扬声器滤波 · 星耀原生 DSP"
+        case .audio: return "内置扬声器音效 · 星耀音频引擎"
         case .health: return "驱动、送显、网络与运行时的实时体检"
         case .settings: return "菜单栏样式、写入权限与维护工具"
         }
@@ -136,7 +136,7 @@ struct MainDashboardContent: View {
             PageHeader(section: selection, store: store)
             switch selection {
             case .dashboard: DashboardView(store: store)
-            case .power: PowerLabCard(store: store); PowerCard(store: store)
+            case .power: Platform54(store: store); PowerLabCard(store: store); PowerCard(store: store)
             case .display: DisplayCard(store: store)
             case .network: ConnectivityCard(store: store)
             case .media: MediaCard(store: store)
@@ -430,7 +430,7 @@ struct ControlCenterView: View {
                 Divider()
                 row(.display,"动态刷新率",t.drrOn.map { $0 ? "已开启" : "已关闭" } ?? "未读取")
                 Divider()
-                row(.audio,"Nahimic 音效",SpeakerController.names[store.sound.mode+1])
+                row(.audio,"星耀音效",SpeakerController.names[store.sound.mode+1])
                 Divider()
                 row(.network,"无线网络",t.wirelessSummary)
             }.padding(.horizontal,12).background(.background.opacity(0.7),in:RoundedRectangle(cornerRadius:16))

@@ -16,7 +16,11 @@ import CoreAudio
 //   c1ThrDb, c1RefDb, c1Rate(0..1), c1ReleaseSec, c2ThrDb, c2RefDb, c2Rate, c2ReleaseSec,
 //   attOn, attThrDb, drcOn, drcThrDb, drcRate, drcOutDb,
 //   limiterOn, limiterThrDb, firOn.
-// Ranges are enforced by `clamped()` (gains -12..+15 dB unless noted there).
+// Ranges are enforced by `clamped()` and mirrored exactly by the plugin's
+// xyaudio::NormalizeParams(); readback via xyPr is the normalized/effective
+// plist, not the caller's raw bytes. Floating fields travel through C++
+// `float`, so clamped() also quantizes them to Float32 to make an exact
+// Swift readback comparison possible.
 
 struct AudioParams: Codable, Equatable {
     var version: Int
@@ -143,10 +147,13 @@ struct AudioParams: Codable, Equatable {
     }
 
     /// Clamps every field to its ABI range; non-finite values fall back per field.
+    /// The ranges and the high>low frequency repair match the HAL plugin's
+    /// `NormalizeParams()` exactly, and values are quantized to Float32 because
+    /// the plugin stores Params as float and serializes the effective values.
     func clamped() -> AudioParams {
         func c(_ v: Double, _ lo: Double, _ hi: Double, _ fallback: Double) -> Double {
-            guard v.isFinite else { return fallback }
-            return min(hi, max(lo, v))
+            let base = v.isFinite ? min(hi, max(lo, v)) : fallback
+            return Double(Float(base))
         }
         var p = self
         p.version = 1
@@ -158,6 +165,9 @@ struct AudioParams: Codable, Equatable {
         p.voiceGainDb = c(p.voiceGainDb, -12, 15, 0)
         p.voiceLowHz = c(p.voiceLowHz, 200, 2000, 500)
         p.voiceHighHz = c(p.voiceHighHz, 1000, 8000, 4000)
+        if p.voiceHighHz <= p.voiceLowHz {
+            p.voiceHighHz = min(p.voiceLowHz + 100, 8000)
+        }
         p.presenceDb = c(p.presenceDb, -6, 12, 0)
         p.trebleGainDb = c(p.trebleGainDb, -12, 15, 0)
         p.trebleFreqHz = c(p.trebleFreqHz, 3000, 12000, 8000)
@@ -165,21 +175,24 @@ struct AudioParams: Codable, Equatable {
         while bands.count < Self.eqBandCount { bands.append(0) }
         p.eqBands = bands.map { Float(c(Double($0), -12, 12, 0)) }
         p.widthAmount = c(p.widthAmount, 0, 1, 0.5)
-        p.widthLowHz = c(p.widthLowHz, 20, 1000, 500)
+        p.widthLowHz = c(p.widthLowHz, 20, 1000, 200)
         p.widthHighHz = c(p.widthHighHz, 1000, 12000, 4000)
+        if p.widthHighHz <= p.widthLowHz {
+            p.widthHighHz = min(p.widthLowHz + 100, 12000)
+        }
         p.surroundAmount = c(p.surroundAmount, 0, 1, 0.5)
         p.reverbAmount = c(p.reverbAmount, 0, 1, 0.316)
         p.compLevel = c(p.compLevel, 0, 2, 1)
         p.compFreqHz = c(p.compFreqHz, 50, 500, 200)
         p.c1ThrDb = c(p.c1ThrDb, -60, 0, -36)
-        p.c1RefDb = c(p.c1RefDb, -60, 0, -12)
+        p.c1RefDb = c(p.c1RefDb, -30, 0, -12)
         p.c1Rate = c(p.c1Rate, 0, 1, 0.5)
         p.c1ReleaseSec = c(p.c1ReleaseSec, 0.01, 1, 0.15)
         p.c2ThrDb = c(p.c2ThrDb, -60, 0, -36)
-        p.c2RefDb = c(p.c2RefDb, -60, 0, -12)
+        p.c2RefDb = c(p.c2RefDb, -30, 0, -12)
         p.c2Rate = c(p.c2Rate, 0, 1, 0.5)
         p.c2ReleaseSec = c(p.c2ReleaseSec, 0.01, 1, 0.05)
-        p.attThrDb = c(p.attThrDb, -30, 0, -15)
+        p.attThrDb = c(p.attThrDb, -30, 0, -18)
         p.drcThrDb = c(p.drcThrDb, -80, 0, -70)
         p.drcRate = c(p.drcRate, 0, 1, 0.97)
         p.drcOutDb = c(p.drcOutDb, -12, 12, 1)
@@ -234,6 +247,149 @@ struct AudioParams: Codable, Equatable {
 
  }
 
+// MARK: - Built-in scene EQ presets (17 presets, per mode)
+
+struct EQPreset: Identifiable, Equatable {
+    let id: String
+    let mode: Int
+    let name: String
+    let localized: String
+    let gains: [Float]
+    var label: String { "\(name) · \(localized)" }
+}
+
+enum BuiltInEQPresets {
+    private static func preset(_ id: String, _ mode: Int, _ name: String, _ localized: String,
+                               _ g: [Float]) -> EQPreset {
+        EQPreset(id: id, mode: mode, name: name, localized: localized, gains: g)
+    }
+    static let all: [EQPreset] = [
+        // Music (0)
+        preset("music.brilliant", 0, "Brilliant", "明亮", [0,0,-1,-2,-2,0,1,4,6,2]),
+        preset("music.dynamic", 0, "Dynamic", "动感", [1,5,2,-2,-2,0,0,1,5,2]),
+        preset("music.heavybass", 0, "Heavy Bass", "重低音", [2,7,5,0,-1,0,0,0,2,1]),
+        preset("music.vocals", 0, "Vocals", "人声", [-3,-3,-2,1,3,4,5,3,3,1]),
+        preset("music.custom", 0, "Custom", "自定义", [0,0,0,0,0,0,0,0,0,0]),
+        // Movie (1)
+        preset("movie.dialogues", 1, "Dialogues", "对白", [-3,-3,-1,1,3,4,5,3,3,1]),
+        preset("movie.immersion", 1, "Immersion", "沉浸", [1,4,5,0,-2,-1,0,3,5,3]),
+        preset("movie.custom", 1, "Custom", "自定义", [0,0,0,0,0,0,0,0,0,0]),
+        // Gaming (2)
+        preset("gaming.atmospheric", 2, "Atmospheric", "氛围", [3,8,6,-1,-1,0,0,1,2,3]),
+        preset("gaming.fps", 2, "FPS Competition", "竞技", [-10,-2,6,4,0,-1,2,3,2,0]),
+        preset("gaming.fast", 2, "Fast-paced", "快节奏", [-6,-1,3,1,0,0,1,5,6,5]),
+        preset("gaming.racing", 2, "Racing", "竞速", [1,6,7,1,0,0,0,0,3,6]),
+        preset("gaming.custom", 2, "Custom", "自定义", [0,0,0,0,0,0,0,0,0,0]),
+        // Communication (3)
+        preset("comm.balanced", 3, "Balanced", "均衡", [-12,0,0,-3,-2,0,2,3,1,0]),
+        preset("comm.clearchat", 3, "Clear Chat", "清晰通话", [-12,-4,-2,2,0,0,4,4,5,0]),
+        preset("comm.livestream", 3, "Livestream", "直播", [-12,3,5,2,3,-4,0,4,5,6]),
+        preset("comm.custom", 3, "Custom", "自定义", [0,0,0,0,0,0,0,0,0,0]),
+    ]
+
+    /// Built-in presets for one mode, with Custom last.
+    static func presets(forMode mode: Int) -> [EQPreset] {
+        let list = all.filter { $0.mode == mode }
+        return list.filter { $0.name != "Custom" } + list.filter { $0.name == "Custom" }
+    }
+
+    static func matching(mode: Int, bands: [Float]) -> EQPreset? {
+        guard (0...3).contains(mode), bands.count == AudioParams.eqBandCount else { return nil }
+        return all.first { p in
+            p.mode == mode && zip(p.gains, bands).allSatisfy { abs($0 - $1) < 0.005 }
+        }
+    }
+}
+
+// MARK: - Local speaker profile facts (read-only, shown in the device tab)
+
+enum AudioProfileFacts {
+    static let modeNames = ["音乐", "电影", "游戏", "通话"]
+    static let sourceNote = "依据本机扬声器声学配置、模式配置与全局配置（只读）。"
+
+    static let firTapsPerChannel = 2048
+    static let firChannelsIdentical = true
+    static let firFLSHA256 = "7224c706424713be0ad97588bfc447795a47844c86ac752aade95829007e955b"
+    static let firFLFRSHA256 = "9240ff22c6b1a8b2bc971df49798a4010837f87ad2e4363832ded71678c21c2d"
+
+    // Profile-layer values in mode order Music/Movie/Gaming/Communication.
+    static let bassBoostState = [1, 1, 1, 1]
+    static let bassBoostGainDb: [Double] = [6, 4, 4, 2]
+    static let trebleBoostState = [1, 0, 1, 1]
+    static let trebleBoostGainDb: [Double] = [4, 0, 3, 4] // Movie: no gain entry, block off
+    static let voiceBoostState = [1, 1, 1, 1]
+    static let voiceBoostGainDb: [Double] = [4, 6, 6, 8]
+    static let upmixState = [0, 1, 1, 0]
+    static let hpVirtualSurroundState = [0, 1, 1, 0]
+    static let spkVirtualSurroundState = [0, 1, 1, 0]
+    static let stereoWideningState = [0, 1, 1, 0]
+    static let reverbState = [0, 1, 1, 0]
+    static let reverbFilterId = 0
+    static let reverbGainDb = -10.0
+    static let compressorState = [0, 1, 0, 1]
+    static let eqState = [1, 1, 1, 1]
+    static let compressorFreq0Hz = 200.0
+    static let compressorLevel = 1.0
+    static let c1ThresholdDb = -36.0
+    static let c1ReferenceDb = -12.0
+    static let c1Rate = 0.5
+    static let c1ReleaseSec = 0.15
+    static let c2ThresholdDb = -36.0
+    static let c2ReferenceDb = -12.0
+    static let c2Rate = 0.5
+    static let c2ReleaseSec = 0.05
+
+    static let drcState = 1
+    static let drcThresholdDb = -70.0
+    static let drcRate = 0.97
+    static let drcOutputGainDb = 1.0
+    static let streamLimiterState = 0
+    static let masterLimiterState = 1
+    static let streamInputGainDb = 0.0
+    static let streamOutputGainDb = 0.0
+    static let masterInputGainDb = 0.0
+    static let masterOutputGainDb = 0.0
+    static let device3DDatabaseFilterId = 1
+    static let useDeviceOptimizationFilter = 1
+
+    static let bassBoostFrequencyHz = 250.0
+    static let bassBoostBandWidthOctave = 0.707
+    static let bassBoostDeboostFactor = 0
+    static let voiceBoostLowFreqHz = 500.0
+    static let voiceBoostHighFreqHz = 4000.0
+    static let voiceBoostPresenceGainFactor = 0
+    static let voiceBoostDeboostFactor = 0
+
+    static let attenuatorState = 1
+    static let attenuatorStereoReductionState = 1
+    static let attenuatorFactorBiasPercent = 13.0
+    static let attenuatorThresholdsFL: [Float] = [0, -2, -12, -15, -25, -25, -19, -19, -19, -13, -3, 0]
+    static let attenuatorThresholdsFR: [Float] = [0, -2, -12, -15, -25, -25, -19, -19, -19, -13, -3, 0]
+    static let attenuatorResponseFL: [Float] = [-26.039, -30.830, -31.812, -29.528, -30.013, -30.978, -32.770]
+    static let attenuatorResponseFR: [Float] = [-25.887, -29.524, -28.569, -26.221, -26.262, -29.034, -32.646]
+
+    // Global configuration (capture chain is configured but not implemented in the render-only engine).
+    static let renderState = 1
+    static let captureState = 1
+    static let captureAmbientNoiseReductionState = 1
+    static let captureAmbientNoiseReductionFloor = 0.0316
+    static let captureAmbientNoiseReductionRate = 1.0
+    static let captureCompressorState = 1
+    static let captureCompressorLevel = 1.0
+    static let compressorBandNbr = 2
+    static let noiseGateState = 0
+
+    static func stateText(_ values: [Int], mode: Int) -> String {
+        guard (0...3).contains(mode), mode < values.count else { return "—" }
+        return values[mode] == 1 ? "1（开）" : "0（关）"
+    }
+
+    static func valueText(_ values: [Double], mode: Int, unit: String = "") -> String {
+        guard (0...3).contains(mode), mode < values.count else { return "—" }
+        return String(format: "%.0f%@", values[mode], unit)
+    }
+}
+
 struct AudioHALStatus: Equatable {
     var route: String?
     var reason: String?
@@ -247,6 +403,13 @@ struct AudioHALStatus: Equatable {
     var engineFrames: Int64?
     var tapActive: Bool?
     var badFormat: Bool?
+    var firLoaded: Bool?
+    var firActive: Bool?
+    var lastError: Int64?
+    var tapFormat: String?
+    var speakerName: String?
+    var speakerUID: String?
+    var paramsClamped: Bool? = nil
     var ready: Bool { tapActive == true && badFormat == false && sampleRate == 48000 }
 }
 
@@ -394,21 +557,115 @@ enum AudioHALClient {
         return nil
     }
 
-    /// Check the default output before enabling the built-in speaker effect.
-    /// VoodooHDA "Speaker (Analog)" at 48 kHz.
-    static func speakerReady() -> Bool {
+    /// Default output device when it is the built-in VoodooHDA
+    /// "Speaker (Analog)" at 48 kHz; nil otherwise.
+    static func speakerDeviceID() -> AudioObjectID? {
         var addr = address(kAudioHardwarePropertyDefaultOutputDevice)
         var device: AudioObjectID = 0
         var size = UInt32(MemoryLayout<AudioObjectID>.size)
         guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &device) == noErr,
-              device != kAudioObjectUnknown else { return false }
+              device != kAudioObjectUnknown else { return nil }
         let name = stringProp(device, kAudioObjectPropertyName) ?? ""
         let manufacturer = stringProp(device, kAudioObjectPropertyManufacturer) ?? ""
         var rateAddr = address(kAudioDevicePropertyNominalSampleRate)
         var rate: Float64 = 0
         var rateSize = UInt32(MemoryLayout<Float64>.size)
-        guard AudioObjectGetPropertyData(device, &rateAddr, 0, nil, &rateSize, &rate) == noErr else { return false }
-        return name == "Speaker (Analog)" && manufacturer.contains("Voodoo") && rate == 48000
+        guard AudioObjectGetPropertyData(device, &rateAddr, 0, nil, &rateSize, &rate) == noErr else { return nil }
+        return name == "Speaker (Analog)" && manufacturer.contains("Voodoo") && rate == 48000 ? device : nil
+    }
+
+    /// Check the default output before enabling the built-in speaker effect.
+    static func speakerReady() -> Bool { speakerDeviceID() != nil }
+
+    // MARK: Real system output volume / mute (controls on Speaker (Analog))
+    //
+    // The virtual "Xingyao Audio Control" device intentionally has no volume or
+    // mute control (its output stream is a silence sink), so these read/write
+    // the real output device's CoreAudio volume controls (kAudioVolumeControlClassID
+    // scalar values and kAudioMuteControlClassID boolean), never a fake control.
+
+    struct SpeakerOutputState: Equatable {
+        var volume: Double?
+        var muted: Bool?
+    }
+
+    private static func controlList(_ device: AudioObjectID) -> [AudioObjectID] {
+        var addr = AudioObjectPropertyAddress(mSelector: kAudioObjectPropertyControlList,
+                                              mScope: kAudioObjectPropertyScopeGlobal,
+                                              mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(device, &addr, 0, nil, &size) == noErr, size > 0 else { return [] }
+        let count = Int(size) / MemoryLayout<AudioObjectID>.size
+        guard count > 0 else { return [] }
+        var ids = [AudioObjectID](repeating: 0, count: count)
+        guard AudioObjectGetPropertyData(device, &addr, 0, nil, &size, &ids) == noErr else { return [] }
+        return ids
+    }
+
+    private static func controlUInt32(_ control: AudioObjectID, _ selector: AudioObjectPropertySelector) -> UInt32? {
+        var addr = address(selector)
+        var value: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioObjectGetPropertyData(control, &addr, 0, nil, &size, &value) == noErr else { return nil }
+        return value
+    }
+
+    private static func outputVolumeControls(_ device: AudioObjectID) -> [AudioObjectID] {
+        let all = controlList(device).filter {
+            controlUInt32($0, kAudioObjectPropertyClass) == kAudioVolumeControlClassID &&
+            controlUInt32($0, kAudioControlPropertyScope) == kAudioObjectPropertyScopeOutput
+        }
+        let channelControls = all.filter { (controlUInt32($0, kAudioControlPropertyElement) ?? 0) != 0 }
+        return channelControls.isEmpty ? all : channelControls
+    }
+
+    private static func outputMuteControl(_ device: AudioObjectID) -> AudioObjectID? {
+        controlList(device).first {
+            controlUInt32($0, kAudioObjectPropertyClass) == kAudioMuteControlClassID &&
+            controlUInt32($0, kAudioControlPropertyScope) == kAudioObjectPropertyScopeOutput
+        }
+    }
+
+    private static func readControlScalar(_ control: AudioObjectID) -> Double? {
+        var addr = address(kAudioLevelControlPropertyScalarValue)
+        var value: Float32 = 0
+        var size = UInt32(MemoryLayout<Float32>.size)
+        guard AudioObjectGetPropertyData(control, &addr, 0, nil, &size, &value) == noErr else { return nil }
+        return Double(value)
+    }
+
+    private static func writeControlScalar(_ control: AudioObjectID, _ value: Float32) -> Bool {
+        var addr = address(kAudioLevelControlPropertyScalarValue)
+        var v = value
+        return AudioObjectSetPropertyData(control, &addr, 0, nil, UInt32(MemoryLayout<Float32>.size), &v) == noErr
+    }
+
+    static func readSpeakerOutput() -> SpeakerOutputState? {
+        guard let device = speakerDeviceID() else { return nil }
+        let scalars = outputVolumeControls(device).compactMap(readControlScalar)
+        let volume = scalars.isEmpty ? nil : scalars.reduce(0, +) / Double(scalars.count)
+        var muted: Bool?
+        if let mute = outputMuteControl(device), let value = controlUInt32(mute, kAudioBooleanControlPropertyValue) {
+            muted = value != 0
+        }
+        return SpeakerOutputState(volume: volume, muted: muted)
+    }
+
+    static func setSpeakerOutputVolume(_ value: Double) -> Double? {
+        guard let device = speakerDeviceID() else { return nil }
+        let controls = outputVolumeControls(device)
+        guard !controls.isEmpty else { return nil }
+        let clamped = Float32(min(1, max(0, value.isFinite ? value : 0)))
+        guard controls.allSatisfy({ writeControlScalar($0, clamped) }) else { return nil }
+        return readSpeakerOutput()?.volume
+    }
+
+    static func setSpeakerOutputMuted(_ muted: Bool) -> Bool? {
+        guard let device = speakerDeviceID(), let control = outputMuteControl(device) else { return nil }
+        var addr = address(kAudioBooleanControlPropertyValue)
+        var v: UInt32 = muted ? 1 : 0
+        guard AudioObjectSetPropertyData(control, &addr, 0, nil, UInt32(MemoryLayout<UInt32>.size), &v) == noErr else { return nil }
+        return readSpeakerOutput()?.muted
     }
 
     // MARK: Writes
@@ -574,6 +831,13 @@ enum AudioHALClient {
             enabled: boolValue(["enabled", "enable", "xyEn", "isEnabled"]),
             engineFrames: int64Value(["engineFrames"]),
             tapActive: boolValue(["tapActive"]),
-            badFormat: boolValue(["badFormat"]))
+            badFormat: boolValue(["badFormat"]),
+            firLoaded: boolValue(["firLoaded"]),
+            firActive: boolValue(["firActive"]),
+            lastError: int64Value(["lastError"]),
+            tapFormat: stringValue(["tapFormat"]),
+            speakerName: stringValue(["speakerName"]),
+            speakerUID: stringValue(["speakerUID"]),
+            paramsClamped: boolValue(["paramsClamped"]))
     }
 }

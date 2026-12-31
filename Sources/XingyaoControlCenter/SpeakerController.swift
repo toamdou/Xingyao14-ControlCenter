@@ -8,26 +8,86 @@ final class SpeakerController: ObservableObject {
     @Published private(set) var available = false
     @Published private(set) var message = "正在连接扬声器…"
     @Published private(set) var failure: String?
+    @Published private(set) var hal: AudioHALStatus?
+    @Published private(set) var protection: String?
+    @Published private(set) var outputAvailable = false
+    @Published private(set) var outputVolume: Double?
+    @Published private(set) var outputMuted: Bool?
+    @Published private(set) var enginePaused = false
+    static let pauseMarkerPath = "/Users/Shared/gpu/audio-hal-off"
     private var pending: DispatchWorkItem?
+    private var volumePending: DispatchWorkItem?
     private var device: AudioObjectID?
     private var confirmed = AudioParams.factory(forMode: 0)
     private var lastFrames: Int64?
     private var lastEngine: Int64?
     private var stalled = 0
-    private var initialized = false
+    private var restorePending = true
 
     init(preview: Bool = false) {
         if preview {
             available = true
             mode = 0
             message = "内置扬声器"
+            hal = AudioHALStatus(route: "processing", frames: 0, sampleRate: 48000, version: "1.2",
+                                 mode: 0, enabled: true, engineFrames: 0, tapActive: true,
+                                 badFormat: false, firLoaded: true, firActive: true,
+                                 tapFormat: "48000Hz ch=2 bits=32", paramsClamped: false)
+            outputAvailable = true
+            outputVolume = 0.65
+            outputMuted = false
+        }
+    }
+
+    private func refreshOutput() {
+        enginePaused = FileManager.default.fileExists(atPath: Self.pauseMarkerPath)
+        guard let state = AudioHALClient.readSpeakerOutput() else {
+            outputAvailable = false
+            return
+        }
+        outputAvailable = true
+        if volumePending == nil, let volume = state.volume { outputVolume = volume }
+        if let muted = state.muted { outputMuted = muted }
+    }
+
+    func setOutputVolume(_ value: Double) {
+        guard outputAvailable else { return }
+        let clamped = min(1, max(0, value.isFinite ? value : 0))
+        outputVolume = clamped
+        volumePending?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.flushOutputVolume() }
+        volumePending = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: work)
+    }
+
+    func flushOutputVolume() {
+        guard volumePending != nil else { return }
+        volumePending?.cancel(); volumePending = nil
+        guard outputAvailable, let requested = outputVolume else { return }
+        if let actual = AudioHALClient.setSpeakerOutputVolume(requested) {
+            outputVolume = actual
+        } else {
+            if let state = AudioHALClient.readSpeakerOutput(), let volume = state.volume { outputVolume = volume }
+        }
+    }
+
+    func setOutputMuted(_ muted: Bool) {
+        guard outputAvailable else { return }
+        outputMuted = muted
+        if let actual = AudioHALClient.setSpeakerOutputMuted(muted) {
+            outputMuted = actual
+        } else if let state = AudioHALClient.readSpeakerOutput(), let actual = state.muted {
+            outputMuted = actual
         }
     }
 
     func poll() {
+        refreshOutput()
         guard let id = AudioHALClient.findDevice(), let status = AudioHALClient.readStatus(device: id) else {
             available = false
+            hal = nil
             message = "音效驱动未连接"
+            restorePending = true
             device = nil
             pending?.cancel(); pending = nil
             params = confirmed
@@ -35,18 +95,26 @@ final class SpeakerController: ObservableObject {
         }
         let changed = device != id
         device = id
-        available = status.ready && AudioHALClient.speakerReady()
+        hal = status
+        let speakerOK = AudioHALClient.speakerReady()
+        available = status.ready && speakerOK
         guard available else {
-            message = "请使用 48 kHz 内置扬声器"
+            message = speakerOK ? "音频链路未就绪（\(status.route ?? "未知")）" : "请使用 48 kHz 内置扬声器"
+            restorePending = true
             pending?.cancel(); pending = nil
             params = confirmed
             return
         }
         let live = status.enabled == true ? (status.mode ?? -1) : -1
-        if !initialized {
-            initialized = true
-            if live == -1, let saved = UserDefaults.standard.object(forKey: "speaker.mode") as? Int,
-               (0...3).contains(saved) { select(saved); return }
+        if live >= 0 { restorePending = false }
+        if changed && live == -1 { restorePending = true }
+        if live == -1, restorePending {
+            restorePending = false
+            if let saved = UserDefaults.standard.object(forKey: "speaker.mode") as? Int,
+               (0...3).contains(saved) {
+                select(saved)
+                return
+            }
         }
         if changed || live != mode {
             pending?.cancel(); pending = nil
@@ -54,25 +122,45 @@ final class SpeakerController: ObservableObject {
             if mode >= 0 {
                 confirmed = AudioHALClient.readParams(device: id) ?? .factory(forMode: mode)
                 params = confirmed
+                protection = nil
             }
             stalled = 0
         }
         if mode >= 0, let frames = status.frames, let engine = status.engineFrames,
            let previous = lastFrames, let processed = lastEngine, frames > previous, engine == processed {
             stalled += 1
-        } else { stalled = 0 }
+            if stalled >= 3 {
+                // Processing thread stopped advancing while IO frames continue:
+                // fall back to bit-exact bypass instead of leaving the user with
+                // a silently unprocessed/stalled chain. Re-select a mode to retry.
+                _ = AudioHALClient.setEnabled(false, device: id)
+                protection = "驱动引擎计数停滞，已自动切回原声。请重新选择模式重试。"
+                stalled = 0
+                pending?.cancel(); pending = nil
+                mode = -1
+                params = confirmed
+                lastFrames = nil
+                lastEngine = nil
+                message = "已自动旁通原声"
+                return
+            }
+        } else {
+            stalled = 0
+        }
         lastFrames = status.frames
         lastEngine = status.engineFrames
-        message = mode < 0 ? "原声" : (stalled >= 2 || status.route != "processing" ? "音效未生效" : "内置扬声器")
+        message = mode < 0 ? (protection != nil ? "已自动旁通原声" : "原声")
+                           : (stalled >= 2 || status.route != "processing" ? "音效未生效" : "内置扬声器")
     }
 
     func select(_ target: Int) {
         guard (-1...3).contains(target), available, let id = device else { return }
         flush()
+        protection = nil
+        restorePending = false
         let next = target < 0 ? confirmed : AudioParamsStore.profile(target)
         guard apply(target, next, id) else {
             if !apply(mode, confirmed, id) { _ = AudioHALClient.setEnabled(false, device: id) }
-            initialized = true
             failure = "驱动未确认切换，请检查扬声器输出。"
             poll()
             return

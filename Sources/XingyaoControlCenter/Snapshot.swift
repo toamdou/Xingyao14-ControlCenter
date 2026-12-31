@@ -17,7 +17,7 @@ enum SnapshotRenderer {
                         .environment(\.colorScheme, scheme),
                      path: "\(dir)/\(tag)-full-\(sec.rawValue).png")
             }
-            for index in 1...4 {
+            for index in 0...4 {
                 save(SpeakerCard(store:store.sound,tab:index).padding(24).frame(width:800).background(Color(nsColor:.windowBackgroundColor)).environment(\.colorScheme,scheme), path:"\(dir)/\(tag)-audio-\(index).png")
             }
             let pop = ControlCenterView(store: store, statusBar: statusBar)
