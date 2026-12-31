@@ -27,8 +27,8 @@ case "${1:-}" in
 esac
 
 need_toolchain
-swift build -c release
-BIN="$(swift build -c release --show-bin-path)/XingyaoControlCenter"
+swift build -c release --disable-sandbox
+BIN="$(swift build -c release --show-bin-path --disable-sandbox)/XingyaoControlCenter"
 ICC="Sources/XingyaoControlCenter/Resources/SDC4203-EDID.icc"
 
 echo "组装 $APP"
@@ -49,9 +49,9 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleExecutable</key><string>XingyaoControlCenter</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>47.0</string>
-  <key>CFBundleVersion</key><string>47</string>
-  <key>LSMinimumSystemVersion</key><string>14.2</string>
+  <key>CFBundleShortVersionString</key><string>64.3</string>
+  <key>CFBundleVersion</key><string>643</string>
+  <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
 </dict>

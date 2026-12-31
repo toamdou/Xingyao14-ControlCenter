@@ -1,5 +1,6 @@
 import Foundation
 import CoreAudio
+import AppKit
 
 final class SpeakerController: ObservableObject {
     static let names = ["原声", "音乐", "电影", "游戏", "通话"]
@@ -14,6 +15,11 @@ final class SpeakerController: ObservableObject {
     @Published private(set) var outputVolume: Double?
     @Published private(set) var outputMuted: Bool?
     @Published private(set) var enginePaused = false
+    @Published private(set) var frontmostBundleID: String?
+    @Published private(set) var frontmostAppName: String?
+    @Published private(set) var mappedModeForFrontmost: Int?
+    @Published private(set) var appProfileAuto = AppProfileStore.autoSwitchEnabled
+    @Published private(set) var appProfileCount = AppProfileStore.count
     static let pauseMarkerPath = "/Users/Shared/gpu/audio-hal-off"
     private var pending: DispatchWorkItem?
     private var volumePending: DispatchWorkItem?
@@ -23,19 +29,38 @@ final class SpeakerController: ObservableObject {
     private var lastEngine: Int64?
     private var stalled = 0
     private var restorePending = true
+    private var workspaceObserver: NSObjectProtocol?
+    private var lastActiveBundleID: String?
+    private var pendingAppMode: Int?
 
     init(preview: Bool = false) {
         if preview {
             available = true
             mode = 0
             message = "内置扬声器"
-            hal = AudioHALStatus(route: "processing", frames: 0, sampleRate: 48000, version: "1.2",
+            hal = AudioHALStatus(route: "processing", frames: 0, sampleRate: 48000, version: "1.3",
                                  mode: 0, enabled: true, engineFrames: 0, tapActive: true,
                                  badFormat: false, firLoaded: true, firActive: true,
-                                 tapFormat: "48000Hz ch=2 bits=32", paramsClamped: false)
+                                 tapFormat: "48000Hz ch=2 bits=32", paramsClamped: false,
+                                 paramsSchema: 2, captureEngine: true, captureRoute: false)
             outputAvailable = true
             outputVolume = 0.65
             outputMuted = false
+            frontmostAppName = "预览"
+        } else {
+            workspaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+                forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+            ) { [weak self] note in
+                let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                self?.handleActiveApp(app?.bundleIdentifier, name: app?.localizedName)
+            }
+            refreshFrontmostApp()
+        }
+    }
+
+    deinit {
+        if let workspaceObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(workspaceObserver)
         }
     }
 
@@ -151,6 +176,7 @@ final class SpeakerController: ObservableObject {
         lastEngine = status.engineFrames
         message = mode < 0 ? (protection != nil ? "已自动旁通原声" : "原声")
                            : (stalled >= 2 || status.route != "processing" ? "音效未生效" : "内置扬声器")
+        tryApplyPendingAppProfile()
     }
 
     func select(_ target: Int) {
@@ -215,5 +241,61 @@ final class SpeakerController: ObservableObject {
     func reset() {
         edit { $0 = .factory(forMode: mode) }
         flush()
+    }
+
+    // MARK: Per-application / dynamic profile
+
+    func refreshFrontmostApp() {
+        let app = NSWorkspace.shared.frontmostApplication
+        frontmostBundleID = app?.bundleIdentifier
+        frontmostAppName = app?.localizedName
+        mappedModeForFrontmost = frontmostBundleID.flatMap { AppProfileStore.mode(forBundleID: $0) }
+        appProfileAuto = AppProfileStore.autoSwitchEnabled
+        appProfileCount = AppProfileStore.count
+    }
+
+    /// Called from the NSWorkspace activation observer (and testable directly).
+    /// Applies the mapped mode only when the frontmost application changes, so
+    /// a manual mode selection in the same app is not forcibly reverted.
+    func handleActiveApp(_ bundleID: String?, name: String? = nil) {
+        if let name { frontmostAppName = name }
+        if let bundleID { frontmostBundleID = bundleID }
+        mappedModeForFrontmost = bundleID.flatMap { AppProfileStore.mode(forBundleID: $0) }
+        appProfileAuto = AppProfileStore.autoSwitchEnabled
+        appProfileCount = AppProfileStore.count
+        guard bundleID != lastActiveBundleID else { return }
+        lastActiveBundleID = bundleID
+        guard AppProfileStore.autoSwitchEnabled,
+              let bundleID,
+              let target = AppProfileStore.mode(forBundleID: bundleID),
+              (0...3).contains(target) else { return }
+        pendingAppMode = target
+        tryApplyPendingAppProfile()
+    }
+
+    private func tryApplyPendingAppProfile() {
+        guard let target = pendingAppMode, available, device != nil else { return }
+        pendingAppMode = nil
+        if mode != target { select(target) }
+    }
+
+    func setAppProfileAuto(_ enabled: Bool) {
+        AppProfileStore.autoSwitchEnabled = enabled
+        appProfileAuto = enabled
+        lastActiveBundleID = nil
+        if enabled { handleActiveApp(frontmostBundleID, name: frontmostAppName) }
+    }
+
+    func setFrontmostAppMode(_ target: Int?) {
+        guard let bundleID = frontmostBundleID, !bundleID.isEmpty else { return }
+        AppProfileStore.setMode(target, forBundleID: bundleID)
+        mappedModeForFrontmost = target
+        appProfileCount = AppProfileStore.count
+    }
+
+    func clearAppProfiles() {
+        AppProfileStore.clear()
+        appProfileCount = 0
+        mappedModeForFrontmost = nil
     }
 }

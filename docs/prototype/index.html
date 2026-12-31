@@ -1,0 +1,1709 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-appearance="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>星耀控制中心 R38 · macOS 26 Liquid Glass 高保真原型</title>
+<style>
+/* ============================================================================
+   星耀控制中心 R38 · macOS 26 Tahoe Liquid Glass 设计系统
+   单文件自包含 · 无外部依赖 · 无 CDN · 无 emoji
+   性能约束：仅顶层玻璃容器使用一次 backdrop-filter（对应 NSGlassEffectContainerView
+   合并渲染 pass）；内层卡片使用半透明实色 + 0.5pt hairline，杜绝多层模糊/发光叠加。
+   ============================================================================ */
+
+:root {
+  /* 字体：SF Pro 原生字体栈，等宽数字 */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+  --font-mono: "SF Mono", ui-monospace, "Menlo", monospace;
+
+  /* 6 档字号 → Dynamic Type 映射 */
+  --t-caption2: 11px;   /* .caption2   */
+  --t-caption1: 12px;   /* .caption1   */
+  --t-footnote: 13px;   /* .footnote   */
+  --t-callout: 16px;    /* .callout    */
+  --t-title2: 22px;     /* .title2     */
+  --t-large: 40px;      /* .largeTitle(40pt 基准) */
+  --t-hero: 44px;       /* 菜单栏 22pt / 主视觉 40pt 的视觉补偿见规范 */
+
+  /* 圆角体系（统一连续圆角） */
+  --r-window: 20px;
+  --r-card: 19px;
+  --r-popover: 16px;
+  --r-control: 12px;
+  --r-pill: 999px;
+
+  /* 间距刻度（4pt 栅格） */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px;
+
+  /* 浅色 Aqua：色标（调研报告 §4.2 锁定） */
+  --amber: #9A4F06;
+  --amber-soft: rgba(154, 79, 6, 0.10);
+  --amber-line: rgba(154, 79, 6, 0.26);
+  --sky: #1667C4;
+  --sky-soft: rgba(22, 103, 196, 0.10);
+  --sky-line: rgba(22, 103, 196, 0.24);
+  --mint: #0B6E5F;          /* 仅充电态 */
+  --mint-soft: rgba(11, 110, 95, 0.10);
+  --ok: #0B6E5F;
+  --ok-soft: rgba(11, 110, 95, 0.10);
+  --warn: #B8440B;
+  --warn-soft: rgba(184, 68, 11, 0.11);
+  --error: #B4233B;
+  --error-soft: rgba(180, 35, 59, 0.10);
+
+  --text-primary: rgba(22, 27, 38, 0.94);
+  --text-secondary: #4A5568;
+  --text-tertiary: #5C6678;
+  --hairline: rgba(15, 23, 42, 0.10);
+  --hairline-strong: rgba(15, 23, 42, 0.16);
+  --card-fill: rgba(255, 255, 255, 0.72);
+  --card-fill-strong: rgba(255, 255, 255, 0.88);
+  --inset-fill: rgba(15, 23, 42, 0.035);
+  --control-fill: rgba(15, 23, 42, 0.045);
+  --track: rgba(15, 23, 42, 0.10);
+  --grid: rgba(15, 23, 42, 0.09);
+  --glass-tint: rgba(255, 255, 255, 0.56);
+  --glass-edge: rgba(255, 255, 255, 0.78);
+  --glass-shadow: 0 22px 60px rgba(24, 32, 54, 0.18), 0 2px 8px rgba(24, 32, 54, 0.08);
+  --menubar-fill: rgba(248, 249, 253, 0.58);
+  --sidebar-fill: rgba(255, 255, 255, 0.42);
+  --active-fill: rgba(154, 79, 6, 0.11);
+  --desktop-top: #DCE6F2;
+  --desktop-bottom: #F2E7DA;
+}
+
+html[data-appearance="dark"] {
+  --amber: #FFB454;
+  --amber-soft: rgba(255, 180, 84, 0.13);
+  --amber-line: rgba(255, 180, 84, 0.32);
+  --sky: #6BB8FF;
+  --sky-soft: rgba(107, 184, 255, 0.12);
+  --sky-line: rgba(107, 184, 255, 0.30);
+  --mint: #5EEAD4;
+  --mint-soft: rgba(94, 234, 212, 0.12);
+  --ok: #5EEAD4;
+  --ok-soft: rgba(94, 234, 212, 0.12);
+  --warn: #FF9A62;
+  --warn-soft: rgba(255, 154, 98, 0.13);
+  --error: #FF7A85;
+  --error-soft: rgba(255, 122, 133, 0.13);
+
+  --text-primary: rgba(255, 255, 255, 0.94);
+  --text-secondary: #A8B2C4;
+  --text-tertiary: #8A94A8;
+  --hairline: rgba(255, 255, 255, 0.10);
+  --hairline-strong: rgba(255, 255, 255, 0.18);
+  --card-fill: rgba(28, 33, 45, 0.64);
+  --card-fill-strong: rgba(32, 38, 52, 0.82);
+  --inset-fill: rgba(255, 255, 255, 0.045);
+  --control-fill: rgba(255, 255, 255, 0.06);
+  --track: rgba(255, 255, 255, 0.11);
+  --grid: rgba(255, 255, 255, 0.075);
+  --glass-tint: rgba(28, 34, 48, 0.44);
+  --glass-edge: rgba(255, 255, 255, 0.22);
+  --glass-shadow: 0 24px 66px rgba(0, 0, 0, 0.56), 0 2px 10px rgba(0, 0, 0, 0.30);
+  --menubar-fill: rgba(20, 24, 34, 0.52);
+  --sidebar-fill: rgba(24, 28, 40, 0.44);
+  --active-fill: rgba(255, 180, 84, 0.14);
+  --desktop-top: #101828;
+  --desktop-bottom: #281E22;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  font-family: var(--font-sans);
+  font-size: var(--t-footnote);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+}
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
+button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+.num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
+.ic { width: 16px; height: 16px; flex: none; display: inline-block; vertical-align: middle; }
+.muted { color: var(--text-secondary); }
+.tertiary { color: var(--text-tertiary); }
+.amber { color: var(--amber); }
+.sky { color: var(--sky); }
+.mint { color: var(--mint); }
+.hidden { display: none !important; }
+
+/* ----------------------------------------------------------------------------
+   桌面场景与 Tahoe 壁纸（静态多层渐变，零实时动画与模糊）
+   ---------------------------------------------------------------------------- */
+.desktop {
+  position: relative;
+  width: 100vw; height: 100vh;
+  overflow: hidden;
+  background: linear-gradient(145deg, var(--desktop-top) 0%, var(--desktop-bottom) 100%);
+  transition: background 0.3s ease;
+}
+.wallpaper {
+  position: absolute; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(ellipse 46% 52% at 78% 26%, rgba(255, 183, 106, 0.36), transparent 70%),
+    radial-gradient(ellipse 42% 48% at 18% 78%, rgba(96, 160, 232, 0.30), transparent 72%),
+    radial-gradient(ellipse 30% 34% at 55% 55%, rgba(168, 132, 220, 0.16), transparent 70%);
+}
+html[data-appearance="dark"] .wallpaper {
+  background:
+    radial-gradient(ellipse 46% 52% at 78% 26%, rgba(255, 158, 72, 0.20), transparent 70%),
+    radial-gradient(ellipse 42% 48% at 18% 78%, rgba(66, 130, 224, 0.22), transparent 72%),
+    radial-gradient(ellipse 30% 34% at 55% 55%, rgba(128, 92, 196, 0.14), transparent 70%);
+}
+.wallpaper::after {
+  content: ""; position: absolute; inset: 0;
+  background-image: linear-gradient(90deg, rgba(128,128,128,0.045) 1px, transparent 1px),
+                    linear-gradient(0deg, rgba(128,128,128,0.045) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: linear-gradient(180deg, transparent, #000 35%, #000 70%, transparent);
+}
+
+/* ----------------------------------------------------------------------------
+   顶部菜单栏（NSStatusItem · 文本不变零重绘）
+   ---------------------------------------------------------------------------- */
+.menubar {
+  position: absolute; top: 0; left: 0; right: 0; height: 30px; z-index: 60;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 14px;
+  background: var(--menubar-fill);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: inset 0 -0.5px 0 var(--hairline);
+  font-size: var(--t-caption1);
+}
+.menu-left, .menu-right { display: flex; align-items: center; gap: 4px; height: 100%; }
+.menu-item {
+  height: 26px; min-width: 30px; padding: 0 9px; border-radius: 6px;
+  display: flex; align-items: center; gap: 6px; white-space: nowrap;
+  font-weight: 500; color: var(--text-primary);
+}
+.menu-item:hover { background: var(--control-fill); }
+.menu-item.strong { font-weight: 600; }
+.apple-mark { width: 14px; height: 15px; opacity: 0.9; }
+.status-item {
+  height: 24px; min-width: 44px; padding: 0 9px; border-radius: 7px;
+  display: flex; align-items: center; gap: 6px;
+  font-variant-numeric: tabular-nums; font-weight: 600;
+  transition: background 0.12s ease;
+}
+.status-item:hover, .status-item[aria-expanded="true"] { background: var(--amber-soft); }
+.status-glyph { width: 16px; height: 16px; color: var(--amber); }
+.status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); flex: none; }
+.status-dot.warn { background: var(--warn); }
+.status-dot.error { background: var(--error); }
+.status-pill-mini {
+  font-size: 10px; font-weight: 700; letter-spacing: 0.02em;
+  padding: 1px 5px; border-radius: 4px;
+  background: var(--amber-soft); color: var(--amber);
+  border: 0.5px solid var(--amber-line);
+}
+.status-sep { opacity: 0.45; }
+
+/* ----------------------------------------------------------------------------
+   Liquid Glass 容器（NSGlassEffectView / NSGlassEffectContainerView 语义）
+   折射高光边 + 动态 tint；单个容器只做一次 backdrop-filter
+   ---------------------------------------------------------------------------- */
+.glass {
+  background: var(--glass-tint);
+  backdrop-filter: blur(30px) saturate(180%);
+  -webkit-backdrop-filter: blur(30px) saturate(180%);
+  border: 0.5px solid var(--glass-edge);
+  box-shadow: var(--glass-shadow), inset 0 0.5px 0 var(--glass-edge);
+  position: relative;
+}
+.glass::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  box-shadow: inset 0 0.5px 0 rgba(255,255,255,0.45), inset 0 -0.5px 0 var(--hairline);
+}
+html[data-appearance="dark"] .glass::before {
+  box-shadow: inset 0 0.5px 0 rgba(255,255,255,0.16), inset 0 -0.5px 0 rgba(0,0,0,0.22);
+}
+
+/* 卡片：内层仅半透明实色 + 0.5pt hairline（零附加模糊） */
+.card {
+  background: var(--card-fill);
+  border: 0.5px solid var(--hairline);
+  border-radius: var(--r-card);
+  padding: var(--s-5);
+}
+.card.tight { padding: var(--s-4); }
+.card-head { display: flex; align-items: center; gap: 10px; margin-bottom: var(--s-4); }
+.card-title { font-size: var(--t-footnote); font-weight: 650; line-height: 1.3; }
+.card-sub { font-size: var(--t-caption2); color: var(--text-tertiary); margin-top: 2px; line-height: 1.35; }
+.card-head-icon {
+  width: 28px; height: 28px; border-radius: 8px; flex: none;
+  display: grid; place-items: center;
+  background: var(--amber-soft); color: var(--amber);
+}
+.card-head-icon.sky { background: var(--sky-soft); color: var(--sky); }
+.card-head-icon.ok { background: var(--ok-soft); color: var(--ok); }
+.spacer { flex: 1 1 auto; }
+
+/* 通用胶囊 / 角标 */
+.pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  min-height: 24px; padding: 0 9px; border-radius: var(--r-pill);
+  font-size: var(--t-caption2); font-weight: 600; white-space: nowrap;
+  background: var(--control-fill); border: 0.5px solid var(--hairline);
+  color: var(--text-secondary);
+}
+.pill.amber { background: var(--amber-soft); color: var(--amber); border-color: var(--amber-line); }
+.pill.sky { background: var(--sky-soft); color: var(--sky); border-color: var(--sky-line); }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.error { background: var(--error-soft); color: var(--error); }
+.pill.mint { background: var(--mint-soft); color: var(--mint); }
+.dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+
+/* 44×44pt 命中区：视觉表面 32pt + 透明扩展命中区 */
+.hit {
+  min-height: 44px; min-width: 44px;
+  display: inline-flex; align-items: center; gap: 8px;
+  border-radius: var(--r-control);
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+}
+.hit:active { transform: scale(0.985); }
+.hit:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+.surface-btn {
+  padding: 0 12px;
+  background: var(--control-fill);
+  border: 0.5px solid var(--hairline);
+  font-size: var(--t-footnote); font-weight: 600;
+}
+.surface-btn:hover:not(:disabled) { background: var(--card-fill-strong); border-color: var(--hairline-strong); }
+.surface-btn.active {
+  background: var(--active-fill); border-color: var(--amber-line); color: var(--amber);
+}
+.surface-btn.primary {
+  background: var(--amber-soft); border-color: var(--amber-line); color: var(--amber);
+}
+.surface-btn.primary:hover:not(:disabled) { background: var(--amber); color: #fff; }
+html[data-appearance="dark"] .surface-btn.primary:hover:not(:disabled) { color: #161B26; }
+
+/* ----------------------------------------------------------------------------
+   场景布局：弹窗 / 主窗 / 评审控制台
+   ---------------------------------------------------------------------------- */
+.scene { position: absolute; inset: 30px 0 0 0; pointer-events: none; }
+.scene > * { pointer-events: auto; }
+
+/* 弹窗（NSPopover · 364–380pt） */
+.popover {
+  position: absolute; top: 8px; right: 34px; width: 380px;
+  border-radius: var(--r-popover);
+  padding: 12px;
+  z-index: 40;
+  animation: popIn 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes popIn { from { opacity: 0; transform: translateY(-6px) scale(0.985); } to { opacity: 1; transform: none; } }
+.popover-header {
+  display: flex; align-items: center; gap: 9px; padding: 2px 4px 10px;
+}
+.brand-mark {
+  width: 28px; height: 28px; border-radius: 8px; flex: none;
+  display: grid; place-items: center;
+  background: linear-gradient(145deg, #FFB454, #C96A16);
+  box-shadow: inset 0 0.5px 0 rgba(255,255,255,0.55), 0 1px 3px rgba(0,0,0,0.14);
+  color: #241304;
+}
+.brand-mark .ic { width: 16px; height: 16px; }
+.popover-title { font-size: var(--t-footnote); font-weight: 700; }
+.popover-sub { font-size: var(--t-caption2); color: var(--text-tertiary); }
+
+/* 健康状态条：功率卡上方独立可点击 44pt */
+.health-bar {
+  width: 100%; min-height: 44px; padding: 0 12px;
+  display: flex; align-items: center; gap: 8px;
+  border-radius: 10px;
+  background: var(--ok-soft);
+  border: 0.5px solid var(--hairline);
+  color: var(--ok);
+  font-size: var(--t-caption1); font-weight: 600;
+  margin-bottom: 10px;
+}
+.health-bar.warn { background: var(--warn-soft); color: var(--warn); }
+.health-bar.error { background: var(--error-soft); color: var(--error); }
+.health-bar .muted-inline { color: var(--text-secondary); font-weight: 500; }
+
+/* 弹窗功率主卡 */
+.pop-power {
+  background: var(--card-fill);
+  border: 0.5px solid var(--hairline);
+  border-radius: var(--r-control);
+  padding: 14px;
+  margin-bottom: 10px;
+}
+.pop-power-top { display: flex; align-items: baseline; gap: 8px; }
+.big-num {
+  font-size: var(--t-large); font-weight: 700; letter-spacing: -0.035em;
+  line-height: 1.02; color: var(--amber);
+}
+.big-num.unit { font-size: var(--t-callout); font-weight: 650; letter-spacing: 0; }
+.big-num.dash { color: var(--text-tertiary); }
+.pop-spark { height: 56px; margin: 8px 0 6px; }
+.pop-spark .chart-svg { height: 56px; }
+.pop-mini-row {
+  display: flex; align-items: center; gap: 12px;
+  font-size: var(--t-caption1); font-weight: 600;
+  border-top: 0.5px solid var(--hairline); padding-top: 8px;
+}
+.pop-mini-row .sep { width: 0.5px; height: 13px; background: var(--hairline); }
+
+/* 预设三键 */
+.pop-presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+.preset-btn {
+  min-height: 44px; padding: 0 6px; border-radius: var(--r-control);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  background: var(--control-fill); border: 0.5px solid var(--hairline);
+  font-size: var(--t-caption1); font-weight: 650;
+}
+.preset-btn .ic { width: 15px; height: 15px; color: var(--amber); }
+.preset-btn.active { background: var(--amber-soft); border-color: var(--amber-line); color: var(--amber); }
+.preset-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* 快捷域入口 */
+.pop-domains {
+  background: var(--card-fill); border: 0.5px solid var(--hairline);
+  border-radius: var(--r-control); overflow: hidden; margin-bottom: 10px;
+}
+.pop-row {
+  width: 100%; min-height: 44px; padding: 6px 12px;
+  display: flex; align-items: center; gap: 10px; text-align: left;
+  border-bottom: 0.5px solid var(--hairline);
+}
+.pop-row:last-child { border-bottom: 0; }
+.pop-row:hover { background: var(--control-fill); }
+.pop-row .ic { color: var(--amber); }
+.pop-row-title { font-size: var(--t-footnote); font-weight: 600; line-height: 1.25; }
+.pop-row-val { font-size: var(--t-caption2); color: var(--text-secondary); font-variant-numeric: tabular-nums; line-height: 1.25; text-align: right; }
+.pop-row-val strong { display: block; color: var(--text-primary); font-weight: 600; }
+.pop-open {
+  width: 100%; min-height: 44px; border-radius: var(--r-control);
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  background: var(--card-fill-strong); border: 0.5px solid var(--hairline-strong);
+  font-size: var(--t-footnote); font-weight: 650;
+}
+.pop-open:hover { background: var(--amber-soft); border-color: var(--amber-line); color: var(--amber); }
+
+/* ----------------------------------------------------------------------------
+   主窗（NSWindow + NSSplitViewController）
+   ---------------------------------------------------------------------------- */
+.window {
+  position: absolute; top: 20px; left: 36px;
+  width: 948px; height: 664px;
+  border-radius: var(--r-window);
+  display: flex; flex-direction: column;
+  overflow: hidden;
+  z-index: 30;
+  animation: winIn 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes winIn { from { opacity: 0; transform: translateY(10px) scale(0.99); } to { opacity: 1; transform: none; } }
+.titlebar {
+  height: 46px; flex: none; display: flex; align-items: center; gap: 12px;
+  padding: 0 16px;
+  box-shadow: inset 0 -0.5px 0 var(--hairline);
+}
+.traffic { display: flex; gap: 8px; align-items: center; }
+.tl { width: 12px; height: 12px; border-radius: 50%; border: 0.5px solid rgba(0,0,0,0.12); }
+.tl.r { background: #FF5F57; } .tl.y { background: #FEBC2E; } .tl.g { background: #28C840; }
+.win-title { font-size: var(--t-footnote); font-weight: 700; display: flex; align-items: center; gap: 8px; }
+.win-title .ic { color: var(--amber); }
+.title-tools { display: flex; align-items: center; gap: 6px; }
+.icon-btn { width: 44px; height: 44px; border-radius: 10px; display: grid; place-items: center; }
+.icon-btn:hover { background: var(--control-fill); }
+
+.split { flex: 1; min-height: 0; display: flex; }
+
+/* 玻璃侧栏（NSGlassEffectContainerView 合并） */
+.sidebar {
+  width: 212px; flex: none;
+  background: var(--sidebar-fill);
+  box-shadow: inset -0.5px 0 0 var(--hairline);
+  display: flex; flex-direction: column; padding: 12px 10px;
+}
+.sidebar-brand {
+  display: flex; align-items: center; gap: 10px; padding: 4px 8px 14px;
+}
+.sidebar-brand .brand-mark { width: 34px; height: 34px; border-radius: 10px; }
+.sidebar-brand .ic { width: 18px; height: 18px; }
+.sidebar-name { font-size: 15px; font-weight: 700; line-height: 1.2; }
+.sidebar-sub { font-size: var(--t-caption2); color: var(--text-tertiary); }
+.sidebar-group {
+  font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em;
+  color: var(--text-tertiary); padding: 8px 10px 4px;
+}
+.nav-row {
+  width: 100%; min-height: 44px; padding: 0 10px;
+  display: flex; align-items: center; gap: 10px;
+  border-radius: 10px; font-size: var(--t-footnote); font-weight: 550;
+  color: var(--text-secondary); position: relative;
+  border: 0.5px solid transparent;
+}
+.nav-row:hover { background: var(--control-fill); color: var(--text-primary); }
+.nav-row.active {
+  background: var(--active-fill); border-color: var(--amber-line);
+  color: var(--amber); font-weight: 700;
+}
+.nav-row.active::before {
+  content: ""; position: absolute; left: 1px; top: 13px; bottom: 13px;
+  width: 3px; border-radius: 3px; background: var(--amber);
+}
+.nav-row .ic { width: 16px; height: 16px; }
+.nav-badge { margin-left: auto; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: var(--r-pill); }
+.sidebar-foot {
+  margin-top: auto; padding: 12px;
+  border-radius: var(--r-control); background: var(--inset-fill);
+  border: 0.5px solid var(--hairline);
+}
+.sidebar-foot-top { display: flex; align-items: center; gap: 6px; font-size: var(--t-caption2); font-weight: 650; }
+.sidebar-foot-num { font-size: 22px; font-weight: 700; color: var(--amber); letter-spacing: -0.02em; margin: 6px 0 4px; }
+.sidebar-foot-meta { font-size: var(--t-caption2); color: var(--text-secondary); line-height: 1.5; }
+
+/* 详情区 */
+.detail {
+  flex: 1; min-width: 0; min-height: 0; overflow-y: auto;
+  padding: 18px 22px 28px;
+  scrollbar-width: thin; scrollbar-color: var(--hairline-strong) transparent;
+}
+.detail::-webkit-scrollbar { width: 7px; }
+.detail::-webkit-scrollbar-thumb { background: var(--hairline-strong); border-radius: 8px; }
+.page-head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.page-head-icon {
+  width: 42px; height: 42px; border-radius: 12px; flex: none;
+  display: grid; place-items: center; background: var(--amber-soft); color: var(--amber);
+}
+.page-head-icon .ic { width: 20px; height: 20px; }
+.page-head-icon.sky { background: var(--sky-soft); color: var(--sky); }
+.page-head-icon.ok { background: var(--ok-soft); color: var(--ok); }
+.page-title { font-size: var(--t-title2); font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
+.page-sub { font-size: var(--t-caption1); color: var(--text-secondary); margin-top: 3px; }
+
+.grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.stack { display: flex; flex-direction: column; gap: 14px; }
+.row { display: flex; align-items: center; gap: 10px; }
+.wrap { flex-wrap: wrap; }
+
+/* 读数块 */
+.reading {
+  background: var(--inset-fill); border: 0.5px solid var(--hairline);
+  border-radius: var(--r-control); padding: 12px 14px; min-width: 0;
+}
+.reading-label { font-size: var(--t-caption2); color: var(--text-tertiary); font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.reading-val { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; margin-top: 6px; line-height: 1.15; }
+.reading-val.sm { font-size: 17px; }
+.reading-note { font-size: var(--t-caption2); color: var(--text-secondary); margin-top: 5px; line-height: 1.4; }
+.reading.hero {
+  background: linear-gradient(135deg, var(--amber-soft), transparent 72%);
+  border-color: var(--amber-line);
+}
+.reading.hero .reading-val { font-size: var(--t-large); color: var(--amber); letter-spacing: -0.035em; }
+.reading.hero .reading-val.dash { color: var(--text-tertiary); }
+
+/* 分段控件 */
+.seg {
+  display: inline-flex; align-items: center; gap: 4px;
+  background: var(--inset-fill); border: 0.5px solid var(--hairline);
+  border-radius: 11px; padding: 3px; flex-wrap: wrap;
+}
+.seg-btn {
+  min-height: 38px; padding: 0 12px; border-radius: 8px;
+  font-size: var(--t-caption1); font-weight: 600; color: var(--text-secondary);
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.seg-btn:hover { color: var(--text-primary); }
+.seg-btn.active { background: var(--card-fill-strong); color: var(--amber); box-shadow: 0 1px 3px rgba(0,0,0,0.08), inset 0 0.5px 0 var(--glass-edge); }
+
+/* 图表容器与 SVG */
+.chart-box {
+  background: var(--inset-fill); border: 0.5px solid var(--hairline);
+  border-radius: var(--r-control); padding: 12px 14px 10px;
+}
+.chart-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.chart-title { font-size: var(--t-caption1); font-weight: 650; }
+.chart-legend { display: flex; align-items: center; gap: 6px; font-size: var(--t-caption2); color: var(--text-secondary); font-weight: 600; }
+.legend-swatch { width: 10px; height: 3px; border-radius: 2px; background: var(--amber); }
+.legend-swatch.sky { background: var(--sky); }
+.chart-svg { width: 100%; height: 132px; display: block; overflow: visible; }
+.chart-unobservable {
+  position: absolute; inset: 36px 14px 24px; display: grid; place-items: center;
+  font-size: var(--t-caption1); font-weight: 650; color: var(--text-secondary);
+  background: var(--card-fill); border-radius: 8px; border: 0.5px dashed var(--hairline-strong);
+}
+.chart-wrap { position: relative; }
+
+/* 采样状态表 */
+.kv-table { width: 100%; border-collapse: collapse; font-size: var(--t-caption1); }
+.kv-table th { text-align: left; font-size: var(--t-caption2); color: var(--text-tertiary); font-weight: 650; padding: 7px 8px; border-bottom: 0.5px solid var(--hairline); }
+.kv-table td { padding: 8px; border-bottom: 0.5px solid var(--hairline); font-variant-numeric: tabular-nums; }
+.kv-table tr:last-child td { border-bottom: 0; }
+.kv-table td:first-child { font-weight: 600; }
+
+/* 写入状态机内联进度行 */
+.write-row {
+  display: flex; align-items: center; gap: 10px;
+  min-height: 44px; padding: 6px 12px; border-radius: 11px;
+  background: var(--card-fill); border: 0.5px solid var(--hairline);
+  margin-bottom: 14px; font-size: var(--t-caption1);
+}
+.write-row.pending, .write-row.authorizing { border-color: var(--amber-line); background: var(--amber-soft); }
+.write-row.confirmed { border-color: rgba(11,110,95,0.28); background: var(--ok-soft); color: var(--ok); }
+.write-row.failed { border-color: rgba(180,35,59,0.28); background: var(--error-soft); color: var(--error); }
+.write-progress { height: 3px; border-radius: 3px; background: var(--track); width: 96px; overflow: hidden; flex: none; }
+.write-progress > i {
+  display: block; height: 100%; background: var(--amber); border-radius: 3px;
+  animation: indeterminate 1.15s ease-in-out infinite;
+}
+.write-row.confirmed .write-progress > i { background: var(--ok); animation: none; width: 100% !important; }
+.write-row.failed .write-progress > i { background: var(--error); animation: none; width: 100% !important; }
+@keyframes indeterminate { 0% { width: 12%; transform: translateX(0); } 50% { width: 60%; transform: translateX(40%); } 100% { width: 12%; transform: translateX(740%); } }
+.spinner { width: 14px; height: 14px; border: 2px solid var(--amber-line); border-top-color: var(--amber); border-radius: 50%; animation: spin 0.8s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.mini-action {
+  min-height: 44px; min-width: 44px; padding: 0 10px; border-radius: 9px;
+  font-size: var(--t-caption1); font-weight: 650; display: inline-flex; align-items: center; gap: 5px;
+}
+.mini-action:hover { background: var(--control-fill); }
+
+/* 域跳转卡片 */
+.domain-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.domain-tile {
+  min-height: 76px; padding: 12px; border-radius: var(--r-control);
+  background: var(--card-fill); border: 0.5px solid var(--hairline);
+  display: flex; flex-direction: column; gap: 6px; text-align: left;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.domain-tile:hover { border-color: var(--amber-line); background: var(--card-fill-strong); }
+.domain-tile .ic { color: var(--amber); width: 17px; height: 17px; }
+.domain-tile-title { font-size: var(--t-footnote); font-weight: 650; }
+.domain-tile-sub { font-size: var(--t-caption2); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* 开关与滑块 */
+.toggle {
+  width: 46px; height: 26px; border-radius: 13px; flex: none;
+  background: var(--track); border: 0.5px solid var(--hairline);
+  position: relative; transition: background 0.16s ease;
+}
+.toggle::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 21px; height: 21px;
+  border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.22);
+  transition: transform 0.16s ease;
+}
+.toggle[aria-checked="true"] { background: var(--amber); border-color: var(--amber-line); }
+.toggle[aria-checked="true"]::after { transform: translateX(20px); }
+.toggle-wrap { min-height: 44px; display: flex; align-items: center; gap: 10px; }
+input[type="range"] {
+  -webkit-appearance: none; appearance: none; width: 100%; height: 26px; background: transparent; cursor: pointer;
+}
+input[type="range"]::-webkit-slider-runnable-track { height: 5px; border-radius: 3px; background: var(--track); }
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%;
+  background: #fff; border: 0.5px solid var(--hairline-strong);
+  box-shadow: 0 1px 4px rgba(0,0,0,0.22); margin-top: -7.5px;
+}
+.slider-row { display: flex; align-items: center; gap: 14px; min-height: 44px; }
+
+/* SwiftUI 保留页桥接边界 */
+.bridge-boundary {
+  border: 1px dashed var(--amber-line); border-radius: var(--r-card);
+  padding: 14px; background: rgba(154, 79, 6, 0.025);
+}
+.bridge-tag {
+  display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-caption2);
+  font-weight: 700; color: var(--amber); background: var(--amber-soft);
+  padding: 3px 8px; border-radius: 6px; border: 0.5px solid var(--amber-line);
+}
+.audio-engine-row {
+  display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 10px;
+  border-radius: 10px; background: var(--card-fill); border: 0.5px solid var(--hairline);
+}
+
+/* 体检列表 */
+.health-item { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 10px; border-bottom: 0.5px solid var(--hairline); }
+.health-item:last-child { border-bottom: 0; }
+.level-ok { color: var(--ok); } .level-warn { color: var(--warn); } .level-error { color: var(--error); }
+
+/* ----------------------------------------------------------------------------
+   评审控制台（仅原型演示用，不属于产品 UI）
+   ---------------------------------------------------------------------------- */
+.review-dock {
+  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+  z-index: 70; display: flex; align-items: center; gap: 8px;
+  padding: 6px 10px; border-radius: 14px; max-width: calc(100vw - 24px);
+  background: var(--menubar-fill);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 0.5px solid var(--glass-edge);
+  box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+  font-size: var(--t-caption2);
+}
+.dock-label { font-weight: 700; color: var(--text-secondary); white-space: nowrap; padding: 0 4px; }
+.dock-sep { width: 0.5px; height: 22px; background: var(--hairline-strong); flex: none; }
+.dock-btn {
+  min-height: 36px; min-width: 44px; padding: 0 10px; border-radius: 8px;
+  font-size: var(--t-caption2); font-weight: 650; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 5px; color: var(--text-secondary);
+}
+.dock-btn:hover { background: var(--control-fill); color: var(--text-primary); }
+.dock-btn.active { background: var(--amber-soft); color: var(--amber); }
+.dock-note { position: absolute; right: 16px; bottom: 18px; font-size: 10.5px; color: var(--text-tertiary); z-index: 65; }
+
+/* 响应式适配 */
+@media (max-width: 1380px) {
+  .window { left: 20px; width: calc(100vw - 440px); min-width: 680px; }
+  .popover { right: 18px; width: 360px; }
+}
+@media (max-width: 1080px) {
+  .window { width: calc(100vw - 40px); min-width: 0; left: 20px; height: calc(100vh - 118px); }
+  .popover { right: 20px; top: 8px; box-shadow: 0 28px 70px rgba(0,0,0,0.32); }
+  .grid-3, .domain-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dock-note { display: none; }
+}
+@media (max-width: 720px) {
+  .sidebar { width: 62px; padding: 10px 6px; }
+  .sidebar-brand span, .sidebar-group, .nav-row span:not(.nav-badge), .sidebar-foot { display: none; }
+  .nav-row { justify-content: center; padding: 0; }
+  .grid-2, .grid-3, .domain-grid { grid-template-columns: 1fr; }
+  .popover { width: calc(100vw - 32px); right: 16px; }
+  .review-dock { overflow-x: auto; }
+}
+</style>
+</head>
+<body>
+
+<!-- SF Symbol 风格矢量图标库（无 emoji） -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13.5 2.5 5 13.2h6.1l-.6 8.3L19 10.8h-6.1l.6-8.3Z" fill="currentColor"/></symbol>
+  <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 17a9 9 0 1 1 16 0M12 17l4.2-5.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="17" r="1.6" fill="currentColor"/></symbol>
+  <symbol id="i-display" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 20.5h8M12 17v3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7 4v16M17 4v16M3 12h4M17 12h4" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M3.5 9.2a13 13 0 0 1 17 0M6.8 12.8a8.2 8.2 0 0 1 10.4 0M10.1 16.4a3.4 3.4 0 0 1 3.8 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="19.5" r="1.2" fill="currentColor"/></symbol>
+  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 12h2M7 8v8M10.5 5v14M14 7v10M17.5 9v6M21 11v2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+  <symbol id="i-slider" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="9" cy="7" r="2.2" fill="currentColor"/><circle cx="16" cy="12" r="2.2" fill="currentColor"/><circle cx="11" cy="17" r="2.2" fill="currentColor"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10.1A4.4 4.4 0 0 1 12 7.3a4.4 4.4 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9.2 12.2h1.8l1.1-2 1.5 4 1-2h1.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m8 12.2 2.7 2.8L16 9.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3.2 21 19H3L12 3.2Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 9v4.5M12 16.5h.01" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+  <symbol id="i-error" viewBox="0 0 24 24"><path d="M8 3h8l5 5v8l-5 5H8l-5-5V8l5-5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m9 9 6 6M15 9l-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-arrow-up-right" viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-battery" viewBox="0 0 24 24"><rect x="2" y="6.5" width="17.5" height="11" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M21.5 10v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="4.5" y="9" width="10" height="6" rx="1" fill="currentColor"/></symbol>
+  <symbol id="i-thermo" viewBox="0 0 24 24"><path d="M14 14.2V5.5a2.5 2.5 0 0 0-5 0v8.7a4.3 4.3 0 1 0 5 0Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M11.5 9.5v6.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M20 4C10.5 4 5 8.5 5 15a5 5 0 0 0 5 5c6.5 0 10-5.5 10-16Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M5 20c2.5-4 6-7 11-9.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-dial" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 12 16 8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/></symbol>
+  <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12.5 2.5c.7 3.4-1.8 5.2-3 7.2-1.1 1.8-1.6 3.1-1.6 4.6a5.1 5.1 0 0 0 10.2 0c0-3.4-2.2-5.6-3.4-7.3-.3 1.5-1.2 2.3-2 2.6.4-2.5-.1-5-0.2-7.1Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.7A8.2 8.2 0 0 1 9.3 4.5a8.5 8.5 0 1 0 10.2 10.2Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.8v2.4M12 18.8v2.4M4.5 4.5l1.7 1.7M17.8 17.8l1.7 1.7M2.8 12h2.4M18.8 12h2.4M4.5 19.5l1.7-1.7M17.8 6.2l1.7-1.7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7v5.4l3.5 2.1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-xmark" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1.3" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1.3" fill="currentColor"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5.2 19 12 7 18.8V5.2Z" fill="currentColor"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6V3Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M14 3v4h4M9 12h6M9 16h6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M9.5 1.5v4.5M14.5 1.5v4.5M9.5 18v4.5M14.5 18v4.5M1.5 9.5H6M1.5 14.5H6M18 9.5h4.5M18 14.5h4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-briefcase" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8.5 7V5a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v2M3 12.5h18" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
+  <symbol id="i-apple" viewBox="0 0 24 24"><path d="M16.4 12.6c0-2.1 1.7-3.1 1.8-3.2-1-1.4-2.5-1.6-3-1.6-1.3-.1-2.5.8-3.1.8-.6 0-1.6-.8-2.7-.8-1.4 0-2.7.8-3.4 2.1-1.5 2.5-.4 6.2 1 8.2.7 1 1.5 2 2.6 2 1 0 1.4-.6 2.6-.6 1.2 0 1.6.6 2.6.6 1.1 0 1.8-1 2.5-2 .8-1.1 1.1-2.2 1.1-2.3 0 0-2.1-.8-2.1-3.2ZM14.3 6.2c.6-.7 1-1.7.9-2.7-.8 0-1.8.5-2.4 1.2-.5.6-1 1.6-.9 2.5.9.1 1.8-.4 2.4-1Z" fill="currentColor"/></symbol>
+</defs>
+</svg>
+
+<div class="desktop">
+  <div class="wallpaper"></div>
+
+  <!-- 顶部菜单栏 -->
+  <header class="menubar" role="menubar">
+    <div class="menu-left">
+      <button class="menu-item" aria-label="Apple 菜单"><svg class="ic apple-mark"><use href="#i-apple"/></svg></button>
+      <button class="menu-item strong">星耀控制中心</button>
+      <button class="menu-item">文件</button>
+      <button class="menu-item">控制</button>
+      <button class="menu-item">显示</button>
+      <button class="menu-item">窗口</button>
+      <button class="menu-item">帮助</button>
+    </div>
+    <div class="menu-right">
+      <button class="menu-item icon-btn" style="min-width:36px;width:36px;height:24px" title="Wi-Fi"><svg class="ic"><use href="#i-wifi"/></svg></button>
+      <button class="menu-item icon-btn" style="min-width:36px;width:36px;height:24px" title="电池"><svg class="ic"><use href="#i-battery"/></svg></button>
+      <button id="statusItem" class="status-item" aria-expanded="true" aria-haspopup="true" title="整机 5.0 W · 79% · 体检正常">
+        <svg class="ic status-glyph"><use href="#i-bolt"/></svg>
+        <span id="statusText">5.0 W</span>
+        <span id="statusPct" class="num">79%</span>
+        <span id="statusEC" class="status-pill-mini hidden">EC</span>
+        <span id="statusDot" class="status-dot"></span>
+      </button>
+      <button id="appearanceMenuBtn" class="menu-item" style="gap:5px" title="切换浅色 / 深色外观">
+        <svg class="ic" id="appearanceMenuIcon"><use href="#i-sun"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="scene">
+
+    <!-- ======================== Liquid Glass 弹窗 ======================== -->
+    <section id="popover" class="popover glass" role="dialog" aria-label="星耀控制中心快速面板">
+      <div class="popover-header">
+        <div class="brand-mark"><svg class="ic"><use href="#i-bolt"/></svg></div>
+        <div>
+          <div class="popover-title">星耀控制中心</div>
+          <div class="popover-sub">MacBookPro16,2 · Ryzen 7 H 255</div>
+        </div>
+        <div class="spacer"></div>
+        <span class="pill amber" id="popAuthorityMini">电池 EC</span>
+      </div>
+
+      <!-- 独立健康状态条（44pt 命中，点击直达驱动体检） -->
+      <button id="popHealthBar" class="health-bar" data-nav="health">
+        <span class="dot"></span>
+        <svg class="ic"><use href="#i-check"/></svg>
+        <span id="popHealthText">12/12 项正常</span>
+        <span class="muted-inline">· 体检通过</span>
+        <div class="spacer"></div>
+        <svg class="ic" style="width:13px;height:13px"><use href="#i-chevron"/></svg>
+      </button>
+
+      <!-- 功率主卡 + 采样来源角标 -->
+      <div class="pop-power">
+        <div class="row" style="align-items:center;margin-bottom:6px">
+          <span class="tertiary" style="font-size:var(--t-caption2);font-weight:650">整机功率</span>
+          <span class="pill amber" id="popSourceBadge"><span class="dot"></span>电池 EC · 实测</span>
+          <div class="spacer"></div>
+          <span class="pill" id="popFreshBadge">EC 1.0 Hz</span>
+        </div>
+        <div class="pop-power-top">
+          <span class="big-num num" id="popWatts">5.0</span>
+          <span class="big-num unit amber">W</span>
+          <div class="spacer"></div>
+          <span class="muted" style="font-size:var(--t-caption2)" id="popAuthorityNote">唯一权威整机读数</span>
+        </div>
+        <div class="pop-spark" id="popSpark"></div>
+        <div class="pop-mini-row">
+          <span class="sky"><svg class="ic" style="width:13px;height:13px"><use href="#i-thermo"/></svg> <span id="popTemp" class="num">44 °C</span></span>
+          <span class="sep"></span>
+          <span><svg class="ic" style="width:13px;height:13px"><use href="#i-battery"/></svg> <span id="popPct" class="num">79%</span></span>
+          <span class="sep"></span>
+          <span class="muted num" id="popFlow">-5.0 W</span>
+        </div>
+      </div>
+
+      <!-- 3 个核心预设 -->
+      <div class="pop-presets" id="popPresets">
+        <button class="preset-btn" data-preset="eco"><svg class="ic"><use href="#i-leaf"/></svg><span>超级续航</span></button>
+        <button class="preset-btn active" data-preset="balanced"><svg class="ic"><use href="#i-dial"/></svg><span>智能均衡</span></button>
+        <button class="preset-btn" data-preset="perf"><svg class="ic"><use href="#i-flame"/></svg><span>满血性能</span></button>
+      </div>
+
+      <!-- 快捷域入口 -->
+      <div class="pop-domains">
+        <button class="pop-row" data-nav="power">
+          <svg class="ic"><use href="#i-bolt"/></svg>
+          <span class="pop-row-title">电源与性能</span>
+          <div class="spacer"></div>
+          <span class="pop-row-val"><strong class="num" id="popPowerVal">5.0 W</strong>APU 13.8 W（估算）</span>
+          <svg class="ic" style="width:13px;height:13px;color:var(--text-tertiary)"><use href="#i-chevron"/></svg>
+        </button>
+        <button class="pop-row" data-nav="display">
+          <svg class="ic"><use href="#i-display"/></svg>
+          <span class="pop-row-title">显示与色彩</span>
+          <div class="spacer"></div>
+          <span class="pop-row-val"><strong class="num">120 Hz</strong>DRR 已开启</span>
+          <svg class="ic" style="width:13px;height:13px;color:var(--text-tertiary)"><use href="#i-chevron"/></svg>
+        </button>
+        <button class="pop-row" data-nav="audio">
+          <svg class="ic"><use href="#i-wave"/></svg>
+          <span class="pop-row-title">星耀音效</span>
+          <div class="spacer"></div>
+          <span class="pop-row-val"><strong>FIR 生效</strong>音乐模式</span>
+          <svg class="ic" style="width:13px;height:13px;color:var(--text-tertiary)"><use href="#i-chevron"/></svg>
+        </button>
+        <button class="pop-row" data-nav="network">
+          <svg class="ic"><use href="#i-wifi"/></svg>
+          <span class="pop-row-title">无线网络</span>
+          <div class="spacer"></div>
+          <span class="pop-row-val"><strong class="num">866 Mbps</strong>-42 dBm · 信道 44</span>
+          <svg class="ic" style="width:13px;height:13px;color:var(--text-tertiary)"><use href="#i-chevron"/></svg>
+        </button>
+      </div>
+
+      <button id="popOpenMain" class="pop-open">
+        <span>打开主界面</span>
+        <svg class="ic" style="width:14px;height:14px"><use href="#i-arrow-up-right"/></svg>
+      </button>
+    </section>
+
+    <!-- ======================== AppKit 主窗 ======================== -->
+    <section id="mainWindow" class="window glass" role="application" aria-label="星耀控制中心主界面">
+      <div class="titlebar">
+        <div class="traffic" aria-label="窗口控制">
+          <span class="tl r"></span><span class="tl y"></span><span class="tl g"></span>
+        </div>
+        <div class="win-title"><svg class="ic"><use href="#i-bolt"/></svg> 星耀控制中心 <span class="tertiary" style="font-weight:500">· R38</span></div>
+        <div class="spacer"></div>
+        <div class="title-tools">
+          <span class="pill" id="samplerHeaderPill"><span class="dot amber"></span>visibleActive</span>
+          <button id="appearanceBtn" class="icon-btn" title="切换浅色 / 深色外观"><svg class="ic"><use href="#i-sun"/></svg></button>
+          <button class="icon-btn" title="隐藏主界面" onclick="toggleMainWindow(false)"><svg class="ic"><use href="#i-xmark"/></svg></button>
+        </div>
+      </div>
+
+      <div class="split">
+        <!-- 玻璃侧栏（8 个 Section，切换不重建） -->
+        <aside class="sidebar" role="navigation" aria-label="功能分区">
+          <div class="sidebar-brand">
+            <div class="brand-mark"><svg class="ic"><use href="#i-bolt"/></svg></div>
+            <div><div class="sidebar-name">星耀 14</div><div class="sidebar-sub">性能控制中心 · macOS 26+</div></div>
+          </div>
+          <div class="sidebar-group">监控</div>
+          <button class="nav-row active" data-section="overview"><svg class="ic"><use href="#i-gauge"/></svg><span>总览</span></button>
+          <button class="nav-row" data-section="power"><svg class="ic"><use href="#i-bolt"/></svg><span>电源</span></button>
+          <button class="nav-row" data-section="display"><svg class="ic"><use href="#i-display"/></svg><span>显示</span></button>
+          <button class="nav-row" data-section="video"><svg class="ic"><use href="#i-film"/></svg><span>视频硬解</span></button>
+          <button class="nav-row" data-section="network"><svg class="ic"><use href="#i-wifi"/></svg><span>网络</span></button>
+          <button class="nav-row" data-section="audio"><svg class="ic"><use href="#i-wave"/></svg><span>音频</span></button>
+          <div class="sidebar-group">系统</div>
+          <button class="nav-row" data-section="system"><svg class="ic"><use href="#i-slider"/></svg><span>系统</span></button>
+          <button class="nav-row" data-section="health"><svg class="ic"><use href="#i-heart"/></svg><span>驱动体检</span><span class="nav-badge pill ok" id="navHealthBadge">12/12</span></button>
+          <div class="sidebar-foot">
+            <div class="sidebar-foot-top"><span class="dot amber"></span><span id="sideSource">电池 EC · 实测</span></div>
+            <div class="sidebar-foot-num num" id="sideWatts">5.0 W</div>
+            <div class="sidebar-foot-meta num"><span id="sideTemp">44 °C</span> · <span id="sidePct">79%</span><br><span id="sideSampler">visibleActive · ≤2 Hz</span></div>
+          </div>
+        </aside>
+
+        <!-- 右侧详情（按 Section 隐藏/显示，不重建视图树） -->
+        <main class="detail" id="detail">
+
+          <!-- 统一写入状态机内联行 -->
+          <div class="write-row" id="writeRow" role="status" aria-live="polite">
+            <span id="writeIcon"></span>
+            <strong id="writeTitle">写入已同步</strong>
+            <span class="muted" id="writeDesc" style="flex:1">所有策略与驱动回读一致</span>
+            <div class="write-progress hidden" id="writeProgress"><i></i></div>
+            <button class="mini-action hidden" id="writeCancel"><svg class="ic" style="width:13px;height:13px"><use href="#i-xmark"/></svg>取消</button>
+            <button class="mini-action hidden" id="writeRetry">重试</button>
+          </div>
+
+          <!-- ========== 总览：三层 IA 去重（三读数 + 健康 Pill + 3 预设 + 域跳转） ========== -->
+          <div class="section-panel" data-panel="overview">
+            <div class="page-head">
+              <div class="page-head-icon"><svg class="ic"><use href="#i-gauge"/></svg></div>
+              <div>
+                <div class="page-title">总览</div>
+                <div class="page-sub">整机状态与去哪操作 · 单一权威读数，不重复子页明细</div>
+              </div>
+              <div class="spacer"></div>
+              <button class="pill ok" style="min-height:32px;cursor:pointer" data-nav="health">
+                <svg class="ic" style="width:13px;height:13px"><use href="#i-check"/></svg><span id="overviewHealthPill">12/12 正常</span>
+              </button>
+            </div>
+
+            <!-- 整机三读数：功率 / 温度 / 电量 -->
+            <div class="card" style="margin-bottom:14px">
+              <div class="row" style="align-items:stretch;gap:12px">
+                <div class="reading hero" style="flex:1.35">
+                  <div class="reading-label"><svg class="ic" style="width:13px;height:13px"><use href="#i-bolt"/></svg>整机功率
+                    <span class="pill amber" id="ovSourceBadge" style="margin-left:auto"><span class="dot"></span>电池 EC · 实测</span>
+                  </div>
+                  <div class="reading-val num" id="ovWatts">5.0 W</div>
+                  <div class="reading-note" id="ovPowerNote">AppleSmartBattery EC 权威值 · 误差 ≤ ±5%</div>
+                </div>
+                <div class="reading" style="flex:0.8">
+                  <div class="reading-label"><svg class="ic" style="width:13px;height:13px;color:var(--sky)"><use href="#i-thermo"/></svg>温度</div>
+                  <div class="reading-val num sky" id="ovTemp">44 °C</div>
+                  <div class="reading-note">GFX 传感器 · 阈值 80 °C</div>
+                </div>
+                <div class="reading" style="flex:0.8">
+                  <div class="reading-label"><svg class="ic" style="width:13px;height:13px"><use href="#i-battery"/></svg>电量</div>
+                  <div class="reading-val num" id="ovPct">79%</div>
+                  <div class="reading-note" id="ovPctNote">预计剩余 4 小时 12 分钟</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 3 个核心预设 -->
+            <div class="card" style="margin-bottom:14px">
+              <div class="card-head" style="margin-bottom:10px">
+                <div class="card-head-icon"><svg class="ic"><use href="#i-dial"/></svg></div>
+                <div><div class="card-title">核心预设</div><div class="card-sub">写入经统一状态机确认 · 无静默吞点击</div></div>
+              </div>
+              <div class="grid-3">
+                <button class="surface-btn hit preset-main" data-preset="eco" style="justify-content:flex-start"><svg class="ic"><use href="#i-leaf"/></svg><span>超级续航</span></button>
+                <button class="surface-btn hit preset-main active" data-preset="balanced" style="justify-content:flex-start"><svg class="ic"><use href="#i-dial"/></svg><span>智能均衡</span></button>
+                <button class="surface-btn hit preset-main" data-preset="perf" style="justify-content:flex-start"><svg class="ic"><use href="#i-flame"/></svg><span>满血性能</span></button>
+              </div>
+            </div>
+
+            <!-- 域跳转 -->
+            <div class="card">
+              <div class="card-head" style="margin-bottom:10px">
+                <div class="card-head-icon sky"><svg class="ic"><use href="#i-arrow-up-right"/></svg></div>
+                <div><div class="card-title">按域进入</div><div class="card-sub">读数在上、策略在下 · 详情不再回到总览重复</div></div>
+              </div>
+              <div class="domain-grid">
+                <button class="domain-tile" data-nav="power"><svg class="ic"><use href="#i-bolt"/></svg><span class="domain-tile-title">电源</span><span class="domain-tile-sub">功率仲裁 · GFXOFF · 采样</span></button>
+                <button class="domain-tile" data-nav="display"><svg class="ic"><use href="#i-display"/></svg><span class="domain-tile-title">显示</span><span class="domain-tile-sub">刷新率 · DRR · 零拷贝</span></button>
+                <button class="domain-tile" data-nav="video"><svg class="ic"><use href="#i-film"/></svg><span class="domain-tile-title">视频硬解</span><span class="domain-tile-sub">VCN · AV1 · HEVC</span></button>
+                <button class="domain-tile" data-nav="network"><svg class="ic"><use href="#i-wifi"/></svg><span class="domain-tile-title">网络</span><span class="domain-tile-sub">Wi-Fi · AWDL · 修复</span></button>
+                <button class="domain-tile" data-nav="audio"><svg class="ic"><use href="#i-wave"/></svg><span class="domain-tile-title">音频</span><span class="domain-tile-sub">星耀音效 · FIR 引擎</span></button>
+                <button class="domain-tile" data-nav="system"><svg class="ic"><use href="#i-slider"/></svg><span class="domain-tile-title">系统</span><span class="domain-tile-sub">菜单栏 · 授权 · 诊断</span></button>
+              </div>
+            </div>
+          </div>
+
+          <!-- ========== 电源：功耗精度改造核心成果 ========== -->
+          <div class="section-panel hidden" data-panel="power">
+            <div class="page-head">
+              <div class="page-head-icon"><svg class="ic"><use href="#i-bolt"/></svg></div>
+              <div>
+                <div class="page-title">电源</div>
+                <div class="page-sub">整机权威功率仲裁 · EC 与 SMU 分项严格分离 · 自适应采样</div>
+              </div>
+              <div class="spacer"></div>
+              <span class="pill amber" id="powerAuthorityChip">powerAuthority · batteryEC</span>
+            </div>
+
+            <!-- 权威整机功率主卡 + 固定量程图表 -->
+            <div class="card" style="margin-bottom:14px">
+              <div class="row wrap" style="margin-bottom:10px">
+                <div class="reading hero" style="flex:1 1 240px">
+                  <div class="reading-label"><svg class="ic" style="width:13px;height:13px"><use href="#i-bolt"/></svg>整机实时功率
+                    <span class="pill amber" id="pwSourceBadge" style="margin-left:auto"><span class="dot"></span>电池 EC · 实测</span>
+                  </div>
+                  <div class="reading-val num" id="pwWatts">5.0 W</div>
+                  <div class="reading-note" id="pwExplain">电池供电 · EC 为整机功率权威源（误差 ≤ ±5%）</div>
+                </div>
+                <div class="reading" style="flex:1 1 300px">
+                  <div class="reading-label"><svg class="ic" style="width:13px;height:13px"><use href="#i-clock"/></svg>有效采样频率与发布节流</div>
+                  <div class="reading-val sm num" id="pwFreq">EC 1.0 Hz 新样本</div>
+                  <div class="reading-note num">驱动 4 Hz（gPmMs 250 ms） · 输出 ≤2 Hz 稳健值<br>EC 约 1 Hz 新样本上限，不伪造高频读数</div>
+                </div>
+              </div>
+              <div class="chart-wrap">
+                <div class="chart-box">
+                  <div class="chart-head">
+                    <span class="chart-title">整机功率趋势 · 固定量程 0–30 W</span>
+                    <span class="chart-legend"><span class="legend-swatch"></span><span id="pwChartLegend">整机功率 · %.1f W</span></span>
+                  </div>
+                  <div id="pwChart"></div>
+                </div>
+                <div class="chart-unobservable hidden" id="pwChartUnobs">整机负载不可观测 · 不伪造权威值</div>
+              </div>
+            </div>
+
+            <!-- 并列：APU 封装估算 / 电池充放电 -->
+            <div class="grid-2" style="margin-bottom:14px">
+              <div class="card tight">
+                <div class="card-head" style="margin-bottom:8px">
+                  <div class="card-head-icon sky"><svg class="ic"><use href="#i-cpu"/></svg></div>
+                  <div><div class="card-title">APU 封装估算</div><div class="card-sub">debug.phx_pm_apu_mw · 非整机功率</div></div>
+                  <div class="spacer"></div>
+                  <span class="pill sky" id="apuBadge">估算</span>
+                </div>
+                <div class="row" style="align-items:baseline;gap:8px">
+                  <span class="reading-val num" id="apuWatts" style="color:var(--sky)">13.8 W</span>
+                  <span class="pill" id="apuK">已校准 k=0.36</span>
+                </div>
+                <div class="reading-note" id="apuNote">估算 · 已校准 k=0.36 · 置信度 0.85（17/20 稳态窗口）<br>严禁直接作为整机 liveWatts 显示</div>
+              </div>
+              <div class="card tight">
+                <div class="card-head" style="margin-bottom:8px">
+                  <div class="card-head-icon ok"><svg class="ic"><use href="#i-battery"/></svg></div>
+                  <div><div class="card-title">电池充 / 放电</div><div class="card-sub">AppleSmartBattery · 带符号 ±%.1f W</div></div>
+                  <div class="spacer"></div>
+                  <span class="pill" id="flowBadge">放电</span>
+                </div>
+                <div class="row" style="align-items:baseline;gap:8px">
+                  <span class="reading-val num" id="flowWatts">-5.0 W</span>
+                  <span class="pill" id="flowExtra">11 940 mV · -419 mA</span>
+                </div>
+                <div class="reading-note" id="flowNote">EC 是电池端口功率权威源 · + 充电 / - 放电<br>64 位二补码解析，300 W / 饱和门控已启用</div>
+              </div>
+            </div>
+
+            <!-- powerAuthority 五态可切换演示 -->
+            <div class="card" style="margin-bottom:14px">
+              <div class="card-head" style="margin-bottom:8px">
+                <div class="card-head-icon"><svg class="ic"><use href="#i-slider"/></svg></div>
+                <div><div class="card-title">powerAuthority 五态演示</div><div class="card-sub">评审可切换查看接电时不再把 apuMw 冒充整机</div></div>
+              </div>
+              <div class="seg" id="authoritySeg">
+                <button class="seg-btn active" data-authority="batteryEC">batteryEC</button>
+                <button class="seg-btn" data-authority="batteryECSupplement">batteryECSupplement</button>
+                <button class="seg-btn" data-authority="chargingEC">chargingEC</button>
+                <button class="seg-btn" data-authority="calibratedSMU">calibratedSMU</button>
+                <button class="seg-btn" data-authority="unavailable">unavailable</button>
+              </div>
+              <div class="reading-note" style="margin-top:10px" id="authorityExplain">电池在位 + EC 有效 + !battExternal + I &lt; -150 mA → 整机功率 = P_discharge（权威）。</div>
+            </div>
+
+            <!-- 自适应采样状态 -->
+            <div class="card">
+              <div class="card-head" style="margin-bottom:8px">
+                <div class="card-head-icon ok"><svg class="ic"><use href="#i-clock"/></svg></div>
+                <div><div class="card-title">自适应采样状态机</div><div class="card-sub">低耗电分层采样 · 可见性 / IOKit 事件 / 睡眠唤醒驱动</div></div>
+                <div class="spacer"></div>
+                <span class="pill ok" id="samplerPill">visibleActive</span>
+              </div>
+              <div class="seg" id="samplerSeg" style="margin-bottom:12px">
+                <button class="seg-btn active" data-sampler="visibleActive">visibleActive</button>
+                <button class="seg-btn" data-sampler="visibleIdle">visibleIdle</button>
+                <button class="seg-btn" data-sampler="eventDriven">eventDriven</button>
+                <button class="seg-btn" data-sampler="suspended">suspended</button>
+              </div>
+              <table class="kv-table" id="samplerTable">
+                <thead><tr><th>通道</th><th>内容</th><th>间隔</th><th>有效新样本</th><th>状态</th></tr></thead>
+                <tbody></tbody>
+              </table>
+              <div class="reading-note" id="samplerNote" style="margin-top:10px"></div>
+            </div>
+
+            <!-- 温度趋势：固定量程 30–100 °C，与功率同组件、跨端同色标 -->
+            <div class="chart-wrap" style="margin-top:14px">
+              <div class="chart-box">
+                <div class="chart-head">
+                  <span class="chart-title">GPU 温度趋势 · 固定量程 30–100 °C</span>
+                  <span class="chart-legend"><span class="legend-swatch sky"></span>GPU 温度 · %d °C</span>
+                </div>
+                <div id="tempChart"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ========== 显示 ========== -->
+          <div class="section-panel hidden" data-panel="display">
+            <div class="page-head">
+              <div class="page-head-icon sky"><svg class="ic"><use href="#i-display"/></svg></div>
+              <div><div class="page-title">显示</div><div class="page-sub">刷新率、动态刷新率与送显链路 · 读数在上，策略在下</div></div>
+              <div class="spacer"></div><span class="pill sky">3456 × 2234</span>
+            </div>
+            <div class="grid-3" style="margin-bottom:14px">
+              <div class="reading"><div class="reading-label">当前刷新率</div><div class="reading-val num">120 Hz</div><div class="reading-note">内屏 · 活动屏跟随</div></div>
+              <div class="reading"><div class="reading-label">AUX 亮度</div><div class="reading-val num">420 mNits</div><div class="reading-note">保留 mNits 精度，无整数除法损失</div></div>
+              <div class="reading"><div class="reading-label">零拷贝帧 / 故障</div><div class="reading-val num">18 420 / 0</div><div class="reading-note">送显稳定 · 硬件 Gamma 就绪</div></div>
+            </div>
+            <div class="card">
+              <div class="card-head"><div class="card-head-icon sky"><svg class="ic"><use href="#i-slider"/></svg></div><div><div class="card-title">显示策略</div><div class="card-sub">刷新率切换遵循显式策略，不做隐式自动回退</div></div></div>
+              <div class="stack">
+                <div class="row wrap"><span style="min-width:96px;font-weight:600">目标刷新率</span>
+                  <div class="seg"><button class="seg-btn" data-setting="hz60">60 Hz</button><button class="seg-btn active" data-setting="hz120">120 Hz</button></div>
+                </div>
+                <div class="row wrap"><span style="min-width:96px;font-weight:600">动态刷新率 DRR</span><button class="toggle" role="switch" aria-checked="true" aria-label="动态刷新率 DRR"></button><span class="muted">已开启 · CLPC 协同</span></div>
+                <div class="row wrap"><span style="min-width:96px;font-weight:600">硬件 Gamma</span><button class="toggle" role="switch" aria-checked="true" aria-label="硬件 Gamma"></button><span class="muted">已就绪</span></div>
+                <div class="slider-row"><span style="min-width:96px;font-weight:600">AUX 亮度</span><input type="range" min="0" max="1000" value="420" aria-label="AUX 亮度" role="slider"><span class="num" style="min-width:76px;text-align:right;font-weight:650">420 mNits</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ========== 视频硬解 ========== -->
+          <div class="section-panel hidden" data-panel="video">
+            <div class="page-head">
+              <div class="page-head-icon sky"><svg class="ic"><use href="#i-film"/></svg></div>
+              <div><div class="page-title">视频硬解</div><div class="page-sub">VCN 引擎状态与工作模式</div></div>
+              <div class="spacer"></div><span class="pill ok"><svg class="ic" style="width:12px;height:12px"><use href="#i-check"/></svg> VCN 就绪</span>
+            </div>
+            <div class="grid-3" style="margin-bottom:14px">
+              <div class="reading"><div class="reading-label">VCN 提交 / 卡死</div><div class="reading-val num">12 480 / 0</div><div class="reading-note">丢失围栏 0</div></div>
+              <div class="reading"><div class="reading-label">AV1 能力</div><div class="reading-val">支持</div><div class="reading-note">HEVC Board ID 0x7C</div></div>
+              <div class="reading"><div class="reading-label">MMVM 状态</div><div class="reading-val num">0x0000</div><div class="reading-note">无故障记录</div></div>
+            </div>
+            <div class="card">
+              <div class="card-head"><div class="card-head-icon sky"><svg class="ic"><use href="#i-slider"/></svg></div><div><div class="card-title">VCN 工作模式</div><div class="card-sub">策略写入经 CommandBus 串行确认</div></div></div>
+              <div class="seg"><button class="seg-btn active" data-setting="vcnAuto">自适应</button><button class="seg-btn" data-setting="vcnForce">强制 VCN</button><button class="seg-btn" data-setting="vcnSw">软件回退</button></div>
+            </div>
+          </div>
+
+          <!-- ========== 网络 ========== -->
+          <div class="section-panel hidden" data-panel="network">
+            <div class="page-head">
+              <div class="page-head-icon sky"><svg class="ic"><use href="#i-wifi"/></svg></div>
+              <div><div class="page-title">网络</div><div class="page-sub">CoreWLAN 状态与无线策略</div></div>
+              <div class="spacer"></div><span class="pill ok"><span class="dot"></span>Wi-Fi 已连接</span>
+            </div>
+            <div class="grid-3" style="margin-bottom:14px">
+              <div class="reading"><div class="reading-label">Wi-Fi 速率</div><div class="reading-val num">866 Mbps</div><div class="reading-note">802.11ac · 5 GHz</div></div>
+              <div class="reading"><div class="reading-label">RSSI / 信道</div><div class="reading-val num">-42 dBm</div><div class="reading-note">信道 44 · 信号良好</div></div>
+              <div class="reading"><div class="reading-label">AWDL</div><div class="reading-val">未启用</div><div class="reading-note">策略：按需</div></div>
+            </div>
+            <div class="card">
+              <div class="card-head"><div class="card-head-icon sky"><svg class="ic"><use href="#i-slider"/></svg></div><div><div class="card-title">无线网络策略</div><div class="card-sub">供电切换时按策略抑制 AWDL 以省电</div></div></div>
+              <div class="stack">
+                <div class="row wrap"><span style="min-width:96px;font-weight:600">AWDL 策略</span>
+                  <div class="seg"><button class="seg-btn active" data-setting="awdlOnDemand">按需</button><button class="seg-btn" data-setting="awdlOff">始终关闭</button><button class="seg-btn" data-setting="awdlAuto">系统默认</button></div>
+                </div>
+                <div><button class="surface-btn hit write-cmd" id="wifiRepair"><svg class="ic"><use href="#i-arrow-up-right"/></svg>运行网络修复</button></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ========== 音频：SwiftUI 保留页玻璃容器 ========== -->
+          <div class="section-panel hidden" data-panel="audio">
+            <div class="page-head">
+              <div class="page-head-icon"><svg class="ic"><use href="#i-wave"/></svg></div>
+              <div><div class="page-title">音频</div><div class="page-sub">星耀音效 · 扬声器 HAL / DSP 保留链路</div></div>
+              <div class="spacer"></div><span class="bridge-tag"><svg class="ic" style="width:12px;height:12px"><use href="#i-briefcase"/></svg> SwiftUI 保留页</span>
+            </div>
+            <div class="bridge-boundary">
+              <div class="row" style="margin-bottom:12px">
+                <span class="bridge-tag">NSHostingController · .glassEffect</span>
+                <span class="tertiary" style="font-size:var(--t-caption2)">仅桥接 TelemetrySnapshot 音频域；不修改 SpeakerController / AudioHAL / XYDSP.mm</span>
+              </div>
+              <div class="audio-engine-row" style="margin-bottom:12px">
+                <svg class="ic amber"><use href="#i-wave"/></svg>
+                <div style="line-height:1.3"><div style="font-weight:650">FIR 生效</div><div class="tertiary" style="font-size:var(--t-caption2)">星耀音效 · 音乐模式 · 引擎运行中</div></div>
+                <div class="spacer"></div>
+                <button class="surface-btn hit write-cmd" id="audioEngineBtn"><svg class="ic"><use href="#i-pause"/></svg>暂停引擎</button>
+              </div>
+              <div class="slider-row" style="margin-bottom:12px">
+                <span style="font-weight:600;min-width:56px">音量</span>
+                <input type="range" min="0" max="100" value="68" aria-label="音量" role="slider">
+                <span class="num" style="font-weight:650;min-width:40px;text-align:right">68%</span>
+              </div>
+              <div class="card-head" style="margin-bottom:6px"><div class="card-title">音效预设</div></div>
+              <div class="grid-3">
+                <button class="surface-btn hit write-cmd" data-audio="bypass">原声旁通</button>
+                <button class="surface-btn hit write-cmd active" data-audio="music">音乐</button>
+                <button class="surface-btn hit write-cmd" data-audio="movie">电影</button>
+              </div>
+              <div class="reading-note" style="margin-top:10px">双行引擎状态规范：主行「FIR 生效 / 引擎已暂停 / 原声旁通 / FIR 未加载」，次行显示当前场景与旁通原因。</div>
+            </div>
+          </div>
+
+          <!-- ========== 系统 ========== -->
+          <div class="section-panel hidden" data-panel="system">
+            <div class="page-head">
+              <div class="page-head-icon ok"><svg class="ic"><use href="#i-slider"/></svg></div>
+              <div><div class="page-title">系统</div><div class="page-sub">菜单栏样式、外观、管理员授权与诊断归档</div></div>
+              <div class="spacer"></div><span class="pill ok"><svg class="ic" style="width:12px;height:12px"><use href="#i-check"/></svg> 授权就绪</span>
+            </div>
+            <div class="card" style="margin-bottom:14px">
+              <div class="card-head"><div class="card-head-icon"><svg class="ic"><use href="#i-display"/></svg></div><div><div class="card-title">菜单栏样式</div><div class="card-sub">5 种可读样式，均遵循 22pt / 11pt 等宽数字 + 状态点</div></div></div>
+              <div class="seg" id="menubarStyleSeg">
+                <button class="seg-btn active" data-mbar="1">功率 + 电量</button>
+                <button class="seg-btn" data-mbar="2">功率 + 状态</button>
+                <button class="seg-btn" data-mbar="3">图标 + 状态点</button>
+                <button class="seg-btn" data-mbar="4">功率 + 电池</button>
+                <button class="seg-btn" data-mbar="5">EC 角标</button>
+              </div>
+              <div class="reading-note" style="margin-top:10px">文本 / 布局 / toolTip 未变化时 0 次 AppKit 重绘。</div>
+            </div>
+            <div class="grid-2" style="margin-bottom:14px">
+              <div class="card tight">
+                <div class="card-title" style="margin-bottom:8px">外观</div>
+                <div class="seg"><button class="seg-btn active" data-appearance-set="light"><svg class="ic" style="width:13px;height:13px"><use href="#i-sun"/></svg>浅色 Aqua</button><button class="seg-btn" data-appearance-set="dark"><svg class="ic" style="width:13px;height:13px"><use href="#i-moon"/></svg>深色 Aqua</button></div>
+                <div class="reading-note">macOS 26+ 独占 · NSGlassEffectView 动态 tint</div>
+              </div>
+              <div class="card tight">
+                <div class="card-title" style="margin-bottom:8px">写入状态机演示</div>
+                <div class="seg" id="writeStateSeg">
+                  <button class="seg-btn active" data-write="idle">idle</button>
+                  <button class="seg-btn" data-write="pending">pending</button>
+                  <button class="seg-btn" data-write="authorizing">authorizing</button>
+                  <button class="seg-btn" data-write="confirmed">confirmed</button>
+                  <button class="seg-btn" data-write="failed">failed</button>
+                </div>
+                <div class="reading-note">等待期 UI 全可交互并提供取消，替代 3.2s Toast</div>
+              </div>
+            </div>
+            <div class="card tight">
+              <div class="row wrap">
+                <button class="surface-btn hit write-cmd" id="exportDiag"><svg class="ic"><use href="#i-doc"/></svg>归档诊断快照</button>
+                <button class="surface-btn hit write-cmd" id="triggerWrite"><svg class="ic"><use href="#i-bolt"/></svg>模拟策略写入</button>
+                <div class="spacer"></div>
+                <span class="pill">LSMinimumSystemVersion 26.0</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- ========== 驱动体检 ========== -->
+          <div class="section-panel hidden" data-panel="health">
+            <div class="page-head">
+              <div class="page-head-icon ok"><svg class="ic"><use href="#i-heart"/></svg></div>
+              <div><div class="page-title">驱动体检</div><div class="page-sub">状态一律「SF Symbol 风格矢量图标 + 文案」，禁 emoji</div></div>
+              <div class="spacer"></div><span class="pill ok"><svg class="ic" style="width:12px;height:12px"><use href="#i-check"/></svg><span id="healthHeadPill">12/12 正常</span></span>
+            </div>
+            <div class="grid-3" style="margin-bottom:14px">
+              <div class="reading"><div class="reading-label">驱动新鲜度</div><div class="reading-val num" style="font-size:17px">phx_pm_updates ↑</div><div class="reading-note">pmState 1 · gPmMs 250 ms · 新鲜</div></div>
+              <div class="reading"><div class="reading-label">体检结论</div><div class="reading-val num ok" style="font-size:17px" id="healthConclusion">12/12 正常</div><div class="reading-note">worstLevel = ok</div></div>
+              <div class="reading"><div class="reading-label">写入链路</div><div class="reading-val" style="font-size:17px">授权就绪</div><div class="reading-note">ControlBridge 白名单已校验</div></div>
+            </div>
+            <div class="card tight" id="healthList">
+              <div class="health-item"><svg class="ic level-ok"><use href="#i-check"/></svg><span style="flex:1">AppleSmartBattery EC 电流解码</span><span class="pill ok">正常</span></div>
+              <div class="health-item"><svg class="ic level-ok"><use href="#i-check"/></svg><span style="flex:1">PhxBringup.kext 驱动新鲜度</span><span class="pill ok">正常</span></div>
+              <div class="health-item"><svg class="ic level-ok"><use href="#i-check"/></svg><span style="flex:1">SMU 校准系数 k = 0.36</span><span class="pill ok">置信度 0.85</span></div>
+              <div class="health-item"><svg class="ic level-ok"><use href="#i-check"/></svg><span style="flex:1">CLPC / CPPC EPP 调度</span><span class="pill ok">正常</span></div>
+              <div class="health-item"><svg class="ic level-ok"><use href="#i-check"/></svg><span style="flex:1">GFXOFF / S0i3 空闲驻留</span><span class="pill ok">正常</span></div>
+              <div class="health-item"><svg class="ic level-ok"><use href="#i-check"/></svg><span style="flex:1">AUX 送显与零拷贝</span><span class="pill ok">0 故障</span></div>
+              <div class="health-item"><svg class="ic level-ok"><use href="#i-check"/></svg><span style="flex:1">VCN 硬解与围栏</span><span class="pill ok">0 卡死</span></div>
+              <div class="health-item"><svg class="ic level-ok"><use href="#i-check"/></svg><span style="flex:1">Wi-Fi / AWDL 无线策略</span><span class="pill ok">正常</span></div>
+              <div class="health-item"><svg class="ic level-ok"><use href="#i-check"/></svg><span style="flex:1">管理员授权白名单</span><span class="pill ok">正常</span></div>
+              <div class="health-item"><svg class="ic level-ok"><use href="#i-check"/></svg><span style="flex:1">音频 HAL / FIR 引擎</span><span class="pill ok">FIR 生效</span></div>
+              <div class="health-item"><svg class="ic level-ok"><use href="#i-check"/></svg><span style="flex:1">自适应采样状态机</span><span class="pill ok" id="healthSampler">visibleActive</span></div>
+              <div class="health-item"><svg class="ic level-ok"><use href="#i-check"/></svg><span style="flex:1">菜单栏渲染去重</span><span class="pill ok">0 冗余重绘</span></div>
+            </div>
+          </div>
+
+        </main>
+      </div>
+    </section>
+  </div>
+
+  <!-- 评审控制台（仅用于触发设计评审状态，非产品 UI） -->
+  <div class="review-dock" role="toolbar" aria-label="原型评审控制台">
+    <span class="dock-label">评审控制台</span>
+    <span class="dock-sep"></span>
+    <button class="dock-btn active" id="dockDual">双屏对照</button>
+    <button class="dock-btn" id="dockPop">仅弹窗</button>
+    <button class="dock-btn" id="dockWin">仅主窗</button>
+    <span class="dock-sep"></span>
+    <button class="dock-btn" id="dockTheme">浅色 Aqua</button>
+  </div>
+  <div class="dock-note">macOS 26+ 独占 · Liquid Glass · 方案 B（AppKit 主壳 + 自绘图表）</div>
+</div>
+
+<script>
+/* ============================================================================
+   原型状态机与交互（演示数据 · 唯一格式化器 · 显式路由 · 无视图重建）
+   ============================================================================ */
+(() => {
+  'use strict';
+
+  // 唯一格式化器（与 UniqueFormatter 逐字一致）
+  const Fmt = {
+    watts: v => `${v.toFixed(1)} W`,          // %.1f W
+    temp:  v => `${Math.round(v)} °C`,        // %d °C
+    pct:   v => `${Math.round(v)}%`,          // %d%%
+    flow:  v => `${v >= 0 ? '+' : ''}${v.toFixed(1)} W`, // ±%.1f W
+    mhz:   v => `${Math.round(v)} MHz`,       // %d MHz
+    hz:    v => `${Math.round(v)} Hz`         // %d Hz
+  };
+
+  // powerAuthority 五态演示数据
+  const AUTHORITY = {
+    batteryEC: {
+      badge: '电池 EC · 实测', short: '电池 EC', estimate: false, live: 5.0,
+      liveText: '5.0 W', menuText: '5.0 W', flow: -5.0, apu: 13.8,
+      flowLabel: '放电', flowExtra: '11 940 mV · -419 mA',
+      explain: '电池供电 · EC 为整机功率权威源（误差 ≤ ±5%）',
+      authorityExplain: '电池在位 + EC 有效 + !battExternal + I < -150 mA → 整机功率 = P_discharge（权威）。',
+      note: '唯一权威整机读数', kText: '已校准 k=0.36',
+      apuNote: '估算 · 已校准 k=0.36 · 置信度 0.85（17/20 稳态窗口）\n严禁直接作为整机 liveWatts 显示',
+      flowNote: 'EC 是电池端口功率权威源 · + 充电 / - 放电\n64 位二补码解析，300 W / 饱和门控已启用',
+      chartVisible: true, chartLabel: '整机功率 · %.1f W', pct: 79
+    },
+    batteryECSupplement: {
+      badge: '接电 · 电池补电', short: '补电下限', estimate: false, live: null,
+      liveText: '—', menuText: '—', flow: -6.2, apu: 15.6,
+      flowLabel: '电池补电', flowExtra: '11 820 mV · -524 mA',
+      explain: '适配器功率不足 · 整机负载仅知下限 ≥ 6.2 W，不做伪造',
+      authorityExplain: 'battExternal + I < -150 mA → liveWatts = nil（不可观测全量），仅标注下限 P_discharge。',
+      note: '仅知下限，不做估算', kText: '分项估算',
+      apuNote: 'SMU APU 封装估算 · 仅诊断分项，非整机\n整机负载 ≥ 6.2 W（电池补电部分）',
+      flowNote: '电池正在向系统补电 -6.2 W\n适配器输出不足，EC 无法观测适配器总功率',
+      chartVisible: false, chartLabel: '整机功率 · 不可观测', pct: 78
+    },
+    chargingEC: {
+      badge: '接电 · 充电中', short: '充电 EC', estimate: false, live: null,
+      liveText: '—', menuText: '—', flow: 28.4, apu: 16.1,
+      flowLabel: '充电', flowExtra: '12 640 mV · +2 247 mA',
+      explain: '接电充电 · EC 仅测得充电功率，系统负载与充电不可分离',
+      authorityExplain: 'battExternal + I > +150 mA → 电池充电功率权威；整机负载无直接测量能力，显示「—」。',
+      note: '充电功率 ≠ 整机负载', kText: '分项估算',
+      apuNote: 'SMU APU 封装估算 16.1 W · 仅分项\n接电充电期间禁止把 apuMw 写入 liveWatts',
+      flowNote: '充电功率 +28.4 W（EC 实测）\n适配器同时供系统与充电，不可作为整机负载',
+      chartVisible: false, chartLabel: '整机功率 · 不可观测', pct: 66
+    },
+    calibratedSMU: {
+      badge: '接电静置 · 校准估算', short: '校准估算', estimate: true, live: 5.6,
+      liveText: '5.6 W', menuText: '~5.6 W', flow: 0.2, apu: 15.6,
+      flowLabel: '浮充', flowExtra: '12 480 mV · +16 mA',
+      explain: '接电未充放电 · k × socketMwAvg/1000 校准估算（非权威）',
+      authorityExplain: 'battExternal + |I| ≤ 150 mA + k 有效（confidence ≥ 0.3）+ 驱动新鲜 → 输出带「估算」角标的校准值。',
+      note: '估算 · 置信度 0.85', kText: '估算 · 已校准 k=0.36',
+      apuNote: '估算 · 已校准 k=0.36 · 置信度 0.85\n校准估算物理局限：亮度/外设会改变 k，仍须标注估算',
+      flowNote: '+0.2 W（|I| ≤ 150 mA 静置门限内）\n迟滞：连续 3 样本且驻留 ≥ 2 s 才翻转状态',
+      chartVisible: true, chartLabel: '校准估算 · %.1f W（非权威）', pct: 80
+    },
+    unavailable: {
+      badge: 'EC 不可用 · 不可观测', short: '不可观测', estimate: false, live: null,
+      liveText: '—', menuText: '—', flow: null, apu: null,
+      flowLabel: '无有效样本', flowExtra: 'E_EC_UNAVAILABLE',
+      explain: 'EC 门控失败且校准不可用 · 主数字显示「—」，不伪称权威',
+      authorityExplain: 'EC 失效 + confidence < 0.3 或驱动停更 → powerAuthority = .unavailable，liveWatts = nil。',
+      note: '无可用权威或估算值', kText: '驱动等待中',
+      apuNote: '驱动新鲜度门控失败（phx_pm_updates 未增长）\n分项冻结并灰显，不沿用旧值冒充实时',
+      flowNote: '电压 / 电流 / 饱和门控未通过\n丢弃样本并重置 median3 与 Δt-EMA 滤波',
+      chartVisible: false, chartLabel: '整机功率 · 不可观测', pct: 79
+    }
+  };
+
+  // 采样状态机分层节奏
+  const SAMPLER = {
+    visibleActive: {
+      freshBadge: 'EC 1.0 Hz',
+      note: '窗口 / 弹窗可见且活跃：P0 250–500 ms（受 EC ~1 Hz 真实新样本约束），P1 1 s，P2 8–12 s；按域合并输出 ≤2 Hz。',
+      rows: [
+        ['P0 高频功率', 'AppleSmartBattery + 仲裁', '250–500 ms', '≤ 1.0 Hz (EC)', '运行中'],
+        ['P1 中频驱动', 'debug.phx_pm_*', '1 000 ms', '4 Hz (gPmMs 250)', '运行中'],
+        ['P2 低频静态', 'PowerLab / CoreWLAN', '8–12 s', '0.08–0.125 Hz', '运行中'],
+        ['P3 写入回读', '白名单回读确认', '写入后 3–5 s', '突发', '待命']
+      ]
+    },
+    visibleIdle: {
+      freshBadge: 'EC 1.0 Hz · 降频',
+      note: '窗口可见但 30 s 无输入：高频通道降为 1 s，P1 2 s；窗内图表继续低频更新，CPU ≤3%。',
+      rows: [
+        ['P0 高频功率', 'AppleSmartBattery + 仲裁', '1 000 ms', '≤ 1.0 Hz (EC)', '降频'],
+        ['P1 中频驱动', 'debug.phx_pm_*', '2 000 ms', '2 Hz', '降频'],
+        ['P2 低频静态', 'PowerLab / CoreWLAN', '12 s', '0.083 Hz', '降频'],
+        ['P3 写入回读', '白名单回读确认', '写入后 3–5 s', '突发', '待命']
+      ]
+    },
+    eventDriven: {
+      freshBadge: '事件驱动 · ≥10 s',
+      note: '无可见 UI（常驻默认态）：高频通道完全暂停，≥10 s 极低频保底 + IOKit 电源/电池事件即时唤醒；菜单栏文本不变 0 次重绘。',
+      rows: [
+        ['P0 高频功率', 'AppleSmartBattery + 仲裁', '≥ 10 s + 事件', '事件驱动', '暂停高频'],
+        ['P1 中频驱动', 'debug.phx_pm_*', '≥ 10 s + 事件', '事件驱动', '暂停高频'],
+        ['P2 低频静态', 'PowerLab / CoreWLAN', '事件 / 30 s', '≤ 0.1 Hz', '极低频'],
+        ['P3 写入回读', '白名单回读确认', '写入后 3–5 s', '突发', '待命']
+      ]
+    },
+    suspended: {
+      freshBadge: '采样已暂停',
+      note: '睡眠 / 屏灭 / 锁屏：取消所有定时器，仅保留 IOKit / NSWorkspace 事件监听；零轮询，附加功耗 0 W。',
+      rows: [
+        ['P0 高频功率', 'AppleSmartBattery + 仲裁', '—', '0 Hz', '已取消'],
+        ['P1 中频驱动', 'debug.phx_pm_*', '—', '0 Hz', '已取消'],
+        ['P2 低频静态', 'PowerLab / CoreWLAN', '—', '0 Hz', '已取消'],
+        ['P3 写入回读', '白名单回读确认', '—', '0 Hz', '已取消']
+      ]
+    }
+  };
+
+  // 写入状态机
+  const WRITE = {
+    idle:        { title: '写入已同步', desc: '所有策略与驱动回读一致', icon: 'check', busy: false },
+    pending:     { title: 'pending · 已受理', desc: '正在提交白名单命令，等待串行队列调度…', icon: 'spinner', busy: true },
+    authorizing: { title: 'authorizing · 等待管理员授权', desc: '最长 300 s，界面保持可交互 · 可随时取消', icon: 'spinner', busy: true },
+    confirmed:   { title: 'confirmed · 已生效', desc: '策略已写入且驱动回读一致', icon: 'check', busy: false },
+    failed:      { title: 'failed · E_ADMIN_DENIED', desc: '授权被拒绝，原策略未改动，可重试', icon: 'error', busy: false }
+  };
+
+  // 固定历史序列（40 点 / 80 秒），不纵轴静默伸缩
+  const POWER_HISTORY = [4.8,5.1,4.9,5.4,5.8,5.2,4.7,4.9,5.5,6.1,5.7,5.0,4.8,5.2,5.9,6.4,5.8,5.3,4.9,5.1,5.6,5.2,4.8,5.0,5.3,5.7,6.0,5.5,5.1,4.9,4.7,5.2,5.8,5.4,5.0,4.9,5.3,5.1,5.0,5.0];
+  const TEMP_HISTORY  = [41,41,42,42,43,43,42,42,43,44,44,43,42,43,44,45,45,44,43,43,44,44,43,42,43,44,44,45,44,43,42,43,44,44,43,43,44,44,44,44];
+
+  const state = {
+    appearance: 'light',
+    authority: 'batteryEC',
+    sampler: 'visibleActive',
+    write: 'idle',
+    menubarStyle: 1,
+    section: 'overview',
+    preset: 'balanced',
+    viewMode: 'dual',
+    writeTimer: null
+  };
+
+  const $ = sel => document.querySelector(sel);
+  const $$ = sel => Array.from(document.querySelectorAll(sel));
+  const ICON = id => `<svg class="ic"><use href="#i-${id}"/></svg>`;
+
+  /* ---------------------- 自绘 SVG 图表（CAShapeLayer 语义） ----------------------
+     固定 Y 量程（功率 0–30 W、温度 30–100 °C）、阈值虚线 + 文字标签、
+     −80s / −40s / 现在 刻度、图例色块 + 文字；仅琥珀主色 / 天蓝温度跨端一致。 */
+  function drawChart(el, opts) {
+    const { data, min, max, threshold, warnText, color, varColor, unitFmt, height, compact } = opts;
+    const W = 620, H = height || 132;
+    const padL = compact ? 34 : 42, padR = 12, padT = compact ? 6 : 10, padB = compact ? 18 : 24;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+    const x = i => padL + (i / (data.length - 1)) * plotW;
+    const y = v => padT + plotH - ((v - min) / (max - min)) * plotH;
+    const gridVals = compact ? [min, (min+max)/2, max] : [min, min+(max-min)*0.25, min+(max-min)*0.5, min+(max-min)*0.75, max];
+    let svg = `<svg class="chart-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="固定量程 ${min}–${max} 趋势图">`;
+
+    // 网格与 Y 轴标签（固定量程，绝不随数据伸缩）
+    gridVals.forEach(v => {
+      const gy = y(v).toFixed(1);
+      svg += `<line x1="${padL}" y1="${gy}" x2="${W-padR}" y2="${gy}" stroke="var(--grid)" stroke-width="0.7"/>`;
+      if (!compact || v === min || v === max) {
+        svg += `<text x="${padL-6}" y="${(+gy+3).toFixed(1)}" text-anchor="end" fill="var(--text-tertiary)" font-size="10" font-family="var(--font-mono)">${Math.round(v)}</text>`;
+      }
+    });
+    // 阈值虚线 + 文字标签
+    const ty = y(threshold).toFixed(1);
+    svg += `<line x1="${padL}" y1="${ty}" x2="${W-padR}" y2="${ty}" stroke="${varColor}" stroke-width="1" stroke-dasharray="4 4" opacity="0.75"/>`;
+    svg += `<text x="${W-padR-2}" y="${(+ty-4).toFixed(1)}" text-anchor="end" fill="${varColor}" font-size="10" font-weight="600">${warnText}</text>`;
+
+    // 折线（单一主色，无发光）
+    const pts = data.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+    svg += `<polyline points="${pts}" fill="none" stroke="${varColor}" stroke-width="${compact ? 2 : 2.2}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    // 末端实心点
+    svg += `<circle cx="${x(data.length-1).toFixed(1)}" cy="${y(data[data.length-1]).toFixed(1)}" r="3.4" fill="${varColor}"/>`;
+    // 时间刻度
+    const ticks = [['−80s', 0], ['−40s', (data.length-1)/2], ['现在', data.length-1]];
+    ticks.forEach(([label, idx]) => {
+      svg += `<text x="${x(idx).toFixed(1)}" y="${H-5}" text-anchor="${idx===0?'start':idx===data.length-1?'end':'middle'}" fill="var(--text-tertiary)" font-size="10">${label}</text>`;
+    });
+    svg += '</svg>';
+    el.innerHTML = svg;
+  }
+
+  /* ---------------------- 渲染：三端一致性 ---------------------- */
+  function renderAll() {
+    const a = AUTHORITY[state.authority];
+    const s = SAMPLER[state.sampler];
+    const pct = Fmt.pct(a.pct);
+    const flow = a.flow === null ? '—' : Fmt.flow(a.flow);
+    const apu = a.apu === null ? '驱动等待中' : Fmt.watts(a.apu);
+
+    // 菜单栏
+    $('#statusText').textContent = a.menuText;
+    $('#statusText').className = 'num' + (a.live === null ? ' tertiary' : '');
+    $('#statusPct').textContent = pct;
+    $('#statusEC').classList.toggle('hidden', state.menubarStyle !== 5);
+    $('#statusDot').className = 'status-dot' + (state.authority === 'unavailable' ? ' error' : state.authority === 'chargingEC' ? ' warn' : '');
+    const style = state.menubarStyle;
+    $('#statusItem').title = `整机 ${a.liveText} · ${pct} · ${a.badge}` + (a.flow !== null ? ` · 电池 ${Fmt.flow(a.flow)}` : '');
+    $('#statusText').classList.toggle('hidden', style === 3);
+    $('#statusPct').classList.toggle('hidden', style === 3 || style === 4);
+    $('#statusItem').querySelector('.status-glyph').classList.toggle('hidden', false);
+    $('#statusDot').classList.toggle('hidden', style === 4);
+    // 样式 2 追加状态文案；样式 4 追加电池图标
+    let extra = $('#statusExtra');
+    if (!extra) {
+      extra = document.createElement('span'); extra.id = 'statusExtra';
+      $('#statusItem').insertBefore(extra, $('#statusDot'));
+    }
+    if (style === 2) { extra.className = ''; extra.textContent = '· 正常'; extra.style.display = ''; }
+    else if (style === 4) { extra.className = 'status-sep'; extra.innerHTML = `<svg class="ic" style="width:14px;height:14px"><use href="#i-battery"/></svg>`; extra.style.display = ''; }
+    else { extra.style.display = 'none'; }
+
+    // 弹窗
+    $('#popAuthorityMini').textContent = a.short;
+    $('#popAuthorityMini').className = 'pill ' + (a.estimate ? 'amber' : a.live === null ? 'warn' : 'amber');
+    $('#popSourceBadge').innerHTML = `<span class="dot"></span>${a.badge}`;
+    $('#popWatts').textContent = a.liveText;
+    $('#popWatts').classList.toggle('dash', a.live === null);
+    $('#popAuthorityNote').textContent = a.note;
+    $('#popTemp').textContent = Fmt.temp(TEMP_HISTORY[39]);
+    $('#popPct').textContent = pct;
+    $('#popFlow').textContent = flow;
+    $('#popPowerVal').textContent = a.liveText;
+    $('#popFreshBadge').textContent = s.freshBadge;
+
+    // 侧栏
+    $('#sideSource').textContent = a.badge;
+    $('#sideWatts').textContent = a.liveText + (a.live === null ? '' : '');
+    $('#sideWatts').style.fontSize = a.live === null ? '20px' : '22px';
+    $('#sideTemp').textContent = Fmt.temp(TEMP_HISTORY[39]);
+    $('#sidePct').textContent = pct;
+    $('#sideSampler').textContent = `${state.sampler} · ≤2 Hz`;
+    $('#samplerHeaderPill').innerHTML = `<span class="dot ${state.sampler === 'suspended' ? 'error' : 'amber'}"></span>${state.sampler}`;
+    $('#healthSampler').textContent = state.sampler;
+
+    // 总览
+    $('#ovSourceBadge').innerHTML = `<span class="dot"></span>${a.badge}`;
+    $('#ovWatts').textContent = a.liveText;
+    $('#ovWatts').classList.toggle('dash', a.live === null);
+    $('#ovPowerNote').textContent = a.explain;
+    $('#ovTemp').textContent = Fmt.temp(TEMP_HISTORY[39]);
+    $('#ovPct').textContent = pct;
+    $('#ovPctNote').textContent = a.pct >= 79 ? '预计剩余 4 小时 12 分钟' : '电池供电 · 稳态窗口校准中';
+
+    // 电源页
+    $('#powerAuthorityChip').textContent = `powerAuthority · ${state.authority}`;
+    $('#pwSourceBadge').innerHTML = `<span class="dot"></span>${a.badge}`;
+    $('#pwWatts').textContent = a.liveText;
+    $('#pwWatts').classList.toggle('dash', a.live === null);
+    $('#pwExplain').textContent = a.explain;
+    $('#pwFreq').textContent = 'EC 1.0 Hz 新样本';
+    $('#apuWatts').textContent = apu;
+    $('#apuWatts').style.opacity = a.apu === null ? '0.5' : '1';
+    $('#apuK').textContent = a.kText;
+    $('#apuNote').textContent = a.apuNote;
+    $('#flowWatts').textContent = flow;
+    $('#flowBadge').textContent = a.flowLabel;
+    $('#flowExtra').textContent = a.flowExtra;
+    $('#flowNote').textContent = a.flowNote;
+    $('#authorityExplain').textContent = a.authorityExplain;
+    $('#pwChartLegend').textContent = a.chartLabel;
+    $('#pwChartUnobs').classList.toggle('hidden', a.chartVisible);
+
+    // 图表：固定 Y 量程 0–30 W，阈值 20 W；温度 30–100 °C，阈值 80 °C
+    const scale = state.authority === 'calibratedSMU' ? 5.6 / 5.0 : 1;
+    drawChart($('#pwChart'), {
+      data: POWER_HISTORY.map(v => +(v * scale).toFixed(1)),
+      min: 0, max: 30, threshold: 20, warnText: '阈值 20 W',
+      color: 'amber', varColor: 'var(--amber)', height: 132, compact: false
+    });
+    drawChart($('#popSpark'), {
+      data: POWER_HISTORY.slice(-20).map(v => +(v * scale).toFixed(1)),
+      min: 0, max: 30, threshold: 20, warnText: '20 W',
+      color: 'amber', varColor: 'var(--amber)', height: 56, compact: true
+    });
+    drawChart($('#tempChart'), {
+      data: TEMP_HISTORY, min: 30, max: 100, threshold: 80, warnText: '阈值 80 °C',
+      color: 'sky', varColor: 'var(--sky)', height: 132, compact: false
+    });
+
+    // 采样表
+    $('#samplerPill').textContent = state.sampler;
+    $('#samplerTable').querySelector('tbody').innerHTML = s.rows.map(r =>
+      `<tr><td>${r[0]}</td><td>${r[1]}</td><td class="num">${r[2]}</td><td class="num">${r[3]}</td><td><span class="pill ${r[4]==='运行中'?'ok':r[4].includes('暂停')||r[4]==='已取消'?'error':''}">${r[4]}</span></td></tr>`
+    ).join('');
+    $('#samplerNote').textContent = s.note;
+
+    // 分段控件同步
+    $$('#authoritySeg .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.authority === state.authority));
+    $$('#samplerSeg .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.sampler === state.sampler));
+    $$('#menubarStyleSeg .seg-btn').forEach(b => b.classList.toggle('active', +b.dataset.mbar === state.menubarStyle));
+    $$('#writeStateSeg .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.write === state.write));
+    renderWrite();
+  }
+
+  /* ---------------------- 写入状态机 ---------------------- */
+  function renderWrite() {
+    const w = WRITE[state.write];
+    const row = $('#writeRow');
+    row.className = 'write-row ' + state.write;
+    $('#writeIcon').innerHTML = w.icon === 'spinner' ? '<span class="spinner"></span>' : ICON(w.icon === 'check' ? 'check' : 'error');
+    $('#writeTitle').textContent = w.title;
+    $('#writeDesc').textContent = w.desc;
+    $('#writeProgress').classList.toggle('hidden', !(state.write === 'pending' || state.write === 'authorizing'));
+    $('#writeCancel').classList.toggle('hidden', !w.busy);
+    $('#writeRetry').classList.toggle('hidden', state.write !== 'failed');
+    // 全局 busy 绑定到写入类按钮（禁用 + 无静默吞点击）；导航与读操作保持可交互
+    $$('.preset-btn, .preset-main, .write-cmd').forEach(b => b.disabled = w.busy);
+  }
+
+  function setWrite(next) {
+    if (state.writeTimer) { clearTimeout(state.writeTimer); state.writeTimer = null; }
+    state.write = next;
+    renderWrite();
+    $$('#writeStateSeg .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.write === next));
+  }
+
+  function simulateWrite(presetKey) {
+    if (WRITE[state.write].busy) return;
+    if (presetKey) {
+      state.preset = presetKey;
+      $$('.preset-btn, .preset-main').forEach(b => b.classList.toggle('active', b.dataset.preset === presetKey));
+    }
+    setWrite('pending');
+    state.writeTimer = setTimeout(() => {
+      setWrite('authorizing');
+      state.writeTimer = setTimeout(() => setWrite('confirmed'), 1900);
+    }, 900);
+  }
+
+  /* ---------------------- 显式路由与窗口可见性 ---------------------- */
+  function navigate(section, openWindow = true) {
+    if (!document.querySelector(`.section-panel[data-panel="${section}"]`)) return;
+    state.section = section;
+    $$('.section-panel').forEach(p => p.classList.toggle('hidden', p.dataset.panel !== section));
+    $$('.nav-row').forEach(n => n.classList.toggle('active', n.dataset.section === section));
+    if (openWindow) showMainWindow(true);
+    $('#detail').scrollTop = 0;
+  }
+
+  function showPopover(show) {
+    $('#popover').classList.toggle('hidden', !show);
+    $('#statusItem').setAttribute('aria-expanded', String(show));
+    syncDockButtons();
+  }
+  function showMainWindow(show) {
+    $('#mainWindow').classList.toggle('hidden', !show);
+    syncDockButtons();
+  }
+  function syncDockButtons() {
+    const p = !$('#popover').classList.contains('hidden');
+    const w = !$('#mainWindow').classList.contains('hidden');
+    $('#dockDual').classList.toggle('active', p && w);
+    $('#dockPop').classList.toggle('active', p && !w);
+    $('#dockWin').classList.toggle('active', w && !p);
+  }
+
+  function setAppearance(mode) {
+    state.appearance = mode;
+    document.documentElement.dataset.appearance = mode;
+    const icon = mode === 'light' ? 'i-sun' : 'i-moon';
+    $('#appearanceBtn').innerHTML = `<svg class="ic"><use href="#${icon}"/></svg>`;
+    $('#appearanceMenuIcon').innerHTML = `<use href="#${icon}"/>`;
+    $('#dockTheme').textContent = mode === 'light' ? '浅色 Aqua' : '深色 Aqua';
+    $$('[data-appearance-set]').forEach(b => b.classList.toggle('active', b.dataset.appearanceSet === mode));
+  }
+
+  /* ---------------------- 事件绑定 ---------------------- */
+  $('#statusItem').addEventListener('click', () => showPopover($('#popover').classList.contains('hidden')));
+  $('#appearanceMenuBtn').addEventListener('click', () => setAppearance(state.appearance === 'light' ? 'dark' : 'light'));
+  $('#appearanceBtn').addEventListener('click', () => setAppearance(state.appearance === 'light' ? 'dark' : 'light'));
+  $('#dockTheme').addEventListener('click', () => setAppearance(state.appearance === 'light' ? 'dark' : 'light'));
+  $('#dockDual').addEventListener('click', () => { showPopover(true); showMainWindow(true); });
+  $('#dockPop').addEventListener('click', () => { showPopover(true); showMainWindow(false); });
+  $('#dockWin').addEventListener('click', () => { showPopover(false); showMainWindow(true); });
+
+  $('#popOpenMain').addEventListener('click', () => { showPopover(false); navigate('overview', true); });
+  $('#writeCancel').addEventListener('click', () => setWrite('idle'));
+  $('#writeRetry').addEventListener('click', () => simulateWrite());
+  $('#triggerWrite').addEventListener('click', () => simulateWrite());
+
+  // 显式深链：data-nav
+  document.addEventListener('click', e => {
+    const nav = e.target.closest('[data-nav]');
+    if (nav) {
+      if (nav.dataset.nav === 'health') { showPopover(false); }
+      navigate(nav.dataset.nav, true);
+    }
+    const sec = e.target.closest('[data-section]');
+    if (sec) navigate(sec.dataset.section, false);
+    const preset = e.target.closest('[data-preset]');
+    if (preset) simulateWrite(preset.dataset.preset);
+    const auth = e.target.closest('[data-authority]');
+    if (auth) { state.authority = auth.dataset.authority; renderAll(); }
+    const samp = e.target.closest('[data-sampler]');
+    if (samp) { state.sampler = samp.dataset.sampler; renderAll(); }
+    const mbar = e.target.closest('[data-mbar]');
+    if (mbar) { state.menubarStyle = +mbar.dataset.mbar; renderAll(); }
+    const wstate = e.target.closest('[data-write]');
+    if (wstate) setWrite(wstate.dataset.write);
+    const ap = e.target.closest('[data-appearance-set]');
+    if (ap) setAppearance(ap.dataset.appearanceSet);
+    const setting = e.target.closest('[data-setting]');
+    if (setting) {
+      $$(`[data-setting]`).forEach(b => { if (b.dataset.setting.startsWith(setting.dataset.setting.slice(0, 2))) b.classList.remove('active'); });
+      setting.classList.add('active');
+      simulateWrite();
+    }
+    const audio = e.target.closest('[data-audio]');
+    if (audio) {
+      $$('[data-audio]').forEach(b => b.classList.toggle('active', b === audio));
+      simulateWrite();
+    }
+  });
+
+  // 开关与滑块
+  $$('.toggle').forEach(t => t.addEventListener('click', () => t.setAttribute('aria-checked', String(t.getAttribute('aria-checked') !== 'true'))));
+  $$('input[type="range"]').forEach(r => r.addEventListener('input', () => {
+    const out = r.parentElement.querySelector('.num');
+    if (out) out.textContent = r.value + (r.max === '1000' ? ' mNits' : '%');
+  }));
+  $('#audioEngineBtn').addEventListener('click', () => {
+    const btn = $('#audioEngineBtn');
+    const paused = btn.dataset.paused === 'true';
+    btn.dataset.paused = String(!paused);
+    btn.innerHTML = paused ? `${ICON('pause')}暂停引擎` : `${ICON('play')}恢复引擎`;
+    btn.parentElement.querySelector('div').innerHTML = paused
+      ? '<div style="font-weight:650">FIR 生效</div><div class="tertiary" style="font-size:var(--t-caption2)">星耀音效 · 音乐模式 · 引擎运行中</div>'
+      : '<div style="font-weight:650">引擎已暂停 · 原声旁通</div><div class="tertiary" style="font-size:var(--t-caption2)">扬声器保持原声输出，随时可恢复</div>';
+  });
+  $('#wifiRepair').addEventListener('click', () => simulateWrite());
+  $('#exportDiag').addEventListener('click', () => { setWrite('confirmed'); $('#writeDesc').textContent = '已归档至 ~/Library/Logs/XingyaoControlCenter/（本机处理，无遥测上报）'; });
+
+  window.toggleMainWindow = showMainWindow;
+  renderAll();
+})();
+</script>
+</body>
+</html>

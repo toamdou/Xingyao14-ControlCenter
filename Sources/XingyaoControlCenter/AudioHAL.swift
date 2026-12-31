@@ -23,216 +23,457 @@ import CoreAudio
 // Swift readback comparison possible.
 
 struct AudioParams: Codable, Equatable {
-    var version: Int
-    var masterInDb: Double
-    var masterOutDb: Double
+    var version: Int = 2
+    var masterInDb: Double = 0
+    var masterOutDb: Double = 0
+    var streamInDb: Double = 0
+    var streamOutDb: Double = 0
 
-    var bassOn: Bool
-    var bassGainDb: Double
-    var bassFreqHz: Double
-    var bassQOct: Double
+    var bassOn = false
+    var bassGainDb: Double = 0
+    var bassFreqHz: Double = 250
+    var bassQOct: Double = 0.707
 
-    var voiceOn: Bool
-    var voiceGainDb: Double
-    var voiceLowHz: Double
-    var voiceHighHz: Double
-    var presenceDb: Double
+    var voiceOn = false
+    var voiceGainDb: Double = 0
+    var voiceLowHz: Double = 500
+    var voiceHighHz: Double = 4000
+    var presenceDb: Double = 0
 
-    var trebleOn: Bool
-    var trebleGainDb: Double
-    var trebleFreqHz: Double
+    var trebleOn = false
+    var trebleGainDb: Double = 0
+    var trebleFreqHz: Double = 8000
 
-    var eqOn: Bool
-    var eqBands: [Float]
+    var eqOn = false
+    var eqBands: [Float] = Array(repeating: 0, count: 10)
 
-    var widthOn: Bool
-    var widthAmount: Double
-    var widthLowHz: Double
-    var widthHighHz: Double
+    var widthOn = false
+    var widthAmount: Double = 0.5
+    var widthLowHz: Double = 200
+    var widthHighHz: Double = 4000
 
-    var surroundOn: Bool
-    var surroundAmount: Double
+    var upmixOn = false
+    var upmixAmount: Double = 0.5
 
-    var reverbOn: Bool
-    var reverbAmount: Double
+    var surroundOn = false
+    var surroundAmount: Double = 0.5
 
-    var compOn: Bool
-    var compLevel: Double
-    var compFreqHz: Double
-    var c1ThrDb: Double
-    var c1RefDb: Double
-    var c1Rate: Double
-    var c1ReleaseSec: Double
-    var c2ThrDb: Double
-    var c2RefDb: Double
-    var c2Rate: Double
-    var c2ReleaseSec: Double
+    var hp3dOn = false
+    var hp3dAmount: Double = 0.5
+    var hp3dFilterId: Double = 0
+    var device3DOn = false
+    var device3DAmount: Double = 0.5
+    var device3DFilterId: Double = 1
 
-    var attOn: Bool
-    var attThrDb: Double
+    var reverbOn = false
+    var reverbAmount: Double = 0
+    var reverbFilterId: Double = 0
+    var reverbDelaySec: Double = 0
+    var reverbGainFactor: Double = 1
 
-    var drcOn: Bool
-    var drcThrDb: Double
-    var drcRate: Double
-    var drcOutDb: Double
+    var compOn = false
+    var compLevel: Double = 1
+    var compFreqHz: Double = 200
+    var c1ThrDb: Double = -36
+    var c1RefDb: Double = -12
+    var c1Rate: Double = 0.5
+    var c1ReleaseSec: Double = 0.15
+    var c2ThrDb: Double = -36
+    var c2RefDb: Double = -12
+    var c2Rate: Double = 0.5
+    var c2ReleaseSec: Double = 0.05
+    var compAttackSec: Double = 0.005
+    var compOutGainDb: Double = 0
 
-    var limiterOn: Bool
-    var limiterThrDb: Double
+    var attOn = false
+    var attThresholdsFL: [Float] = [0, -2, -12, -15, -25, -25, -19, -19, -19, -13, -3, 0]
+    var attThresholdsFR: [Float] = [0, -2, -12, -15, -25, -25, -19, -19, -19, -13, -3, 0]
+    var attResponseFL: [Float] = [-26.039124, -30.829781, -31.811844, -29.527506, -30.013275, -30.977524, -32.769974]
+    var attResponseFR: [Float] = [-25.887238, -29.524450, -28.568857, -26.220560, -26.261875, -29.034369, -32.646328]
+    var attBiasPercent: Double = 13
+    var attStereoReduction = true
+    var attSmartness = false
 
-    var firOn: Bool
+    var drcOn = false
+    var drcThrDb: Double = -70
+    var drcRate: Double = 0.97
+    var drcOutDb: Double = 1
+    var drcAttackSec: Double = 0.005
+    var drcReleaseSec: Double = 0.1
+
+    var streamLimiterOn = false
+    var streamLimiterThrDb: Double = -1
+
+    var limiterOn = false
+    var limiterThrDb: Double = -1
+    var limiterReleaseSec: Double = 0.05
+
+    var firOn = false
+
+    var deviceEqOn = false
+    var deviceEqBands: [Float] = Array(repeating: 0, count: 10)
+
+    var corrEqOn = false
+    var corrLowFreqHz: Double = 100
+    var corrLowGainDb: Double = 0
+    var corrPeakFreqHz: Double = 1000
+    var corrPeakGainDb: Double = 0
+    var corrPeakQ: Double = 1
+    var corrHighFreqHz: Double = 8000
+    var corrHighGainDb: Double = 0
+
+    var mbCompOn = false
+    var mbBandNbr: Double = 2
+    var mbFreq1: Double = 120
+    var mbFreq2: Double = 800
+    var mbFreq3: Double = 4000
+    var mbOutDb1: Double = 0
+    var mbOutDb2: Double = 0
+    var mbOutDb3: Double = 0
+    var mbOutDb4: Double = 0
+
+    var bassEnhOn = false
+    var bassEnhFilterType: Double = 0
+    var bassEnhFreqMaxHz: Double = 80
+    var bassEnhFreqThreshHz: Double = 200
+    var bassEnhGainMaxDb: Double = 6
+    var bassEnhThreshDb: Double = -36
+    var bassEnhQ: Double = 0.707
+
+    var clipperOn = false
+    var clipperThreshold: Double = 0.98
+
+    var volumeBoostOn = false
+    var volumeBoostGainDb: Double = 0
+    var renderVolumeSupportDb: Double = 0
+
+    var renderAnrOn = false
+    var renderAnrFloor: Double = 0.0316
+    var renderAnrRate: Double = 1
+
+    var captureOn = false
+    var captureEqOn = false
+    var captureEqBands: [Float] = Array(repeating: 0, count: 10)
+    var captureCompOn = false
+    var captureCompLevel: Double = 1
+    var captureCompThrDb: Double = -24
+    var captureCompRefDb: Double = -12
+    var captureCompRate: Double = 0.5
+    var captureCompAttackSec: Double = 0.005
+    var captureCompReleaseSec: Double = 0.1
+    var captureAnrOn = false
+    var captureAnrFloor: Double = 0.0316
+    var captureAnrRate: Double = 1
+    var noiseGateOn = false
+    var noiseGateThrDb: Double = -50
+    var noiseGateAttndB: Double = -24
+    var noiseGateAttackSec: Double = 0.005
+    var noiseGateReleaseSec: Double = 0.1
+
+    var commOn = false
+    var commInDb: Double = 0
+    var commOutDb: Double = 0
+    var commFilterOn = false
+    var commFilterBandsOn: [Bool] = Array(repeating: false, count: 5)
+    var commFilterFreqHz: [Float] = [200, 500, 1000, 2500, 6000]
+    var commFilterGainDb: [Float] = Array(repeating: 0, count: 5)
+    var commFilterQ: [Float] = Array(repeating: 1, count: 5)
+    var commCompOn = false
+    var commCompLevel: Double = 1
+    var commCompThrDb: Double = -24
+    var commCompRefDb: Double = -12
+    var commCompRate: Double = 0.5
+    var commCompAttackSec: Double = 0.005
+    var commCompReleaseSec: Double = 0.1
+    var commNoiseGateOn = false
+    var commNoiseGateThrDb: Double = -50
+    var commNoiseGateAttndB: Double = -24
+    var commNoiseGateAttackSec: Double = 0.005
+    var commNoiseGateReleaseSec: Double = 0.1
+    var commAnrOn = false
+    var commAnrFloor: Double = 0.0316
+    var commAnrRate: Double = 1
 
     static let eqCentersHz: [Int] = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
     static let eqBandCount = 10
 
-    init(version: Int = 1,
-         masterInDb: Double, masterOutDb: Double,
-         bassOn: Bool, bassGainDb: Double, bassFreqHz: Double, bassQOct: Double,
-         voiceOn: Bool, voiceGainDb: Double, voiceLowHz: Double, voiceHighHz: Double, presenceDb: Double,
-         trebleOn: Bool, trebleGainDb: Double, trebleFreqHz: Double,
-         eqOn: Bool, eqBands: [Float],
-         widthOn: Bool, widthAmount: Double, widthLowHz: Double, widthHighHz: Double,
-         surroundOn: Bool, surroundAmount: Double,
-         reverbOn: Bool, reverbAmount: Double,
-         compOn: Bool, compLevel: Double, compFreqHz: Double,
-         c1ThrDb: Double, c1RefDb: Double, c1Rate: Double, c1ReleaseSec: Double,
-         c2ThrDb: Double, c2RefDb: Double, c2Rate: Double, c2ReleaseSec: Double,
-         attOn: Bool, attThrDb: Double,
-         drcOn: Bool, drcThrDb: Double, drcRate: Double, drcOutDb: Double,
-         limiterOn: Bool, limiterThrDb: Double, firOn: Bool) {
-        self.version = version
-        self.masterInDb = masterInDb
-        self.masterOutDb = masterOutDb
-        self.bassOn = bassOn
-        self.bassGainDb = bassGainDb
-        self.bassFreqHz = bassFreqHz
-        self.bassQOct = bassQOct
-        self.voiceOn = voiceOn
-        self.voiceGainDb = voiceGainDb
-        self.voiceLowHz = voiceLowHz
-        self.voiceHighHz = voiceHighHz
-        self.presenceDb = presenceDb
-        self.trebleOn = trebleOn
-        self.trebleGainDb = trebleGainDb
-        self.trebleFreqHz = trebleFreqHz
-        self.eqOn = eqOn
-        self.eqBands = eqBands
-        self.widthOn = widthOn
-        self.widthAmount = widthAmount
-        self.widthLowHz = widthLowHz
-        self.widthHighHz = widthHighHz
-        self.surroundOn = surroundOn
-        self.surroundAmount = surroundAmount
-        self.reverbOn = reverbOn
-        self.reverbAmount = reverbAmount
-        self.compOn = compOn
-        self.compLevel = compLevel
-        self.compFreqHz = compFreqHz
-        self.c1ThrDb = c1ThrDb
-        self.c1RefDb = c1RefDb
-        self.c1Rate = c1Rate
-        self.c1ReleaseSec = c1ReleaseSec
-        self.c2ThrDb = c2ThrDb
-        self.c2RefDb = c2RefDb
-        self.c2Rate = c2Rate
-        self.c2ReleaseSec = c2ReleaseSec
-        self.attOn = attOn
-        self.attThrDb = attThrDb
-        self.drcOn = drcOn
-        self.drcThrDb = drcThrDb
-        self.drcRate = drcRate
-        self.drcOutDb = drcOutDb
-        self.limiterOn = limiterOn
-        self.limiterThrDb = limiterThrDb
-        self.firOn = firOn
+    init() {}
+
+    /// Backward-compatible decoding: missing fields (old schema v1 profiles)
+    /// fall back to the same neutral defaults as xyaudio::Params; old key
+    /// `attThrDb` is ignored because thresholds are now per-band arrays.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func v<T: Decodable>(_ key: CodingKeys, _ def: T) -> T {
+            (try? c.decodeIfPresent(T.self, forKey: key)) ?? def
+        }
+        version = v(.version, 1)
+        masterInDb = v(.masterInDb, 0); masterOutDb = v(.masterOutDb, 0)
+        streamInDb = v(.streamInDb, 0); streamOutDb = v(.streamOutDb, 0)
+        bassOn = v(.bassOn, false); bassGainDb = v(.bassGainDb, 0)
+        bassFreqHz = v(.bassFreqHz, 250); bassQOct = v(.bassQOct, 0.707)
+        voiceOn = v(.voiceOn, false); voiceGainDb = v(.voiceGainDb, 0)
+        voiceLowHz = v(.voiceLowHz, 500); voiceHighHz = v(.voiceHighHz, 4000)
+        presenceDb = v(.presenceDb, 0)
+        trebleOn = v(.trebleOn, false); trebleGainDb = v(.trebleGainDb, 0)
+        trebleFreqHz = v(.trebleFreqHz, 8000)
+        eqOn = v(.eqOn, false); eqBands = v(.eqBands, Array(repeating: 0, count: 10))
+        widthOn = v(.widthOn, false); widthAmount = v(.widthAmount, 0.5)
+        widthLowHz = v(.widthLowHz, 200); widthHighHz = v(.widthHighHz, 4000)
+        upmixOn = v(.upmixOn, false); upmixAmount = v(.upmixAmount, 0.5)
+        surroundOn = v(.surroundOn, false); surroundAmount = v(.surroundAmount, 0.5)
+        hp3dOn = v(.hp3dOn, false); hp3dAmount = v(.hp3dAmount, 0.5)
+        hp3dFilterId = v(.hp3dFilterId, 0)
+        device3DOn = v(.device3DOn, false); device3DAmount = v(.device3DAmount, 0.5)
+        device3DFilterId = v(.device3DFilterId, 1)
+        reverbOn = v(.reverbOn, false); reverbAmount = v(.reverbAmount, 0)
+        reverbFilterId = v(.reverbFilterId, 0); reverbDelaySec = v(.reverbDelaySec, 0)
+        reverbGainFactor = v(.reverbGainFactor, 1)
+        compOn = v(.compOn, false); compLevel = v(.compLevel, 1); compFreqHz = v(.compFreqHz, 200)
+        c1ThrDb = v(.c1ThrDb, -36); c1RefDb = v(.c1RefDb, -12)
+        c1Rate = v(.c1Rate, 0.5); c1ReleaseSec = v(.c1ReleaseSec, 0.15)
+        c2ThrDb = v(.c2ThrDb, -36); c2RefDb = v(.c2RefDb, -12)
+        c2Rate = v(.c2Rate, 0.5); c2ReleaseSec = v(.c2ReleaseSec, 0.05)
+        compAttackSec = v(.compAttackSec, 0.005); compOutGainDb = v(.compOutGainDb, 0)
+        attOn = v(.attOn, false)
+        attThresholdsFL = v(.attThresholdsFL, [0, -2, -12, -15, -25, -25, -19, -19, -19, -13, -3, 0])
+        attThresholdsFR = v(.attThresholdsFR, [0, -2, -12, -15, -25, -25, -19, -19, -19, -13, -3, 0])
+        attResponseFL = v(.attResponseFL, [-26.039124, -30.829781, -31.811844, -29.527506, -30.013275, -30.977524, -32.769974])
+        attResponseFR = v(.attResponseFR, [-25.887238, -29.524450, -28.568857, -26.220560, -26.261875, -29.034369, -32.646328])
+        attBiasPercent = v(.attBiasPercent, 13); attStereoReduction = v(.attStereoReduction, true)
+        attSmartness = v(.attSmartness, false)
+        drcOn = v(.drcOn, false); drcThrDb = v(.drcThrDb, -70); drcRate = v(.drcRate, 0.97)
+        drcOutDb = v(.drcOutDb, 1); drcAttackSec = v(.drcAttackSec, 0.005)
+        drcReleaseSec = v(.drcReleaseSec, 0.1)
+        streamLimiterOn = v(.streamLimiterOn, false); streamLimiterThrDb = v(.streamLimiterThrDb, -1)
+        limiterOn = v(.limiterOn, false); limiterThrDb = v(.limiterThrDb, -1)
+        limiterReleaseSec = v(.limiterReleaseSec, 0.05)
+        firOn = v(.firOn, false)
+        deviceEqOn = v(.deviceEqOn, false)
+        deviceEqBands = v(.deviceEqBands, Array(repeating: 0, count: 10))
+        corrEqOn = v(.corrEqOn, false); corrLowFreqHz = v(.corrLowFreqHz, 100)
+        corrLowGainDb = v(.corrLowGainDb, 0); corrPeakFreqHz = v(.corrPeakFreqHz, 1000)
+        corrPeakGainDb = v(.corrPeakGainDb, 0); corrPeakQ = v(.corrPeakQ, 1)
+        corrHighFreqHz = v(.corrHighFreqHz, 8000); corrHighGainDb = v(.corrHighGainDb, 0)
+        mbCompOn = v(.mbCompOn, false); mbBandNbr = v(.mbBandNbr, 2)
+        mbFreq1 = v(.mbFreq1, 120); mbFreq2 = v(.mbFreq2, 800); mbFreq3 = v(.mbFreq3, 4000)
+        mbOutDb1 = v(.mbOutDb1, 0); mbOutDb2 = v(.mbOutDb2, 0)
+        mbOutDb3 = v(.mbOutDb3, 0); mbOutDb4 = v(.mbOutDb4, 0)
+        bassEnhOn = v(.bassEnhOn, false); bassEnhFilterType = v(.bassEnhFilterType, 0)
+        bassEnhFreqMaxHz = v(.bassEnhFreqMaxHz, 80); bassEnhFreqThreshHz = v(.bassEnhFreqThreshHz, 200)
+        bassEnhGainMaxDb = v(.bassEnhGainMaxDb, 6); bassEnhThreshDb = v(.bassEnhThreshDb, -36)
+        bassEnhQ = v(.bassEnhQ, 0.707)
+        clipperOn = v(.clipperOn, false); clipperThreshold = v(.clipperThreshold, 0.98)
+        volumeBoostOn = v(.volumeBoostOn, false); volumeBoostGainDb = v(.volumeBoostGainDb, 0)
+        renderVolumeSupportDb = v(.renderVolumeSupportDb, 0)
+        renderAnrOn = v(.renderAnrOn, false); renderAnrFloor = v(.renderAnrFloor, 0.0316)
+        renderAnrRate = v(.renderAnrRate, 1)
+        captureOn = v(.captureOn, false); captureEqOn = v(.captureEqOn, false)
+        captureEqBands = v(.captureEqBands, Array(repeating: 0, count: 10))
+        captureCompOn = v(.captureCompOn, false); captureCompLevel = v(.captureCompLevel, 1)
+        captureCompThrDb = v(.captureCompThrDb, -24); captureCompRefDb = v(.captureCompRefDb, -12)
+        captureCompRate = v(.captureCompRate, 0.5); captureCompAttackSec = v(.captureCompAttackSec, 0.005)
+        captureCompReleaseSec = v(.captureCompReleaseSec, 0.1)
+        captureAnrOn = v(.captureAnrOn, false); captureAnrFloor = v(.captureAnrFloor, 0.0316)
+        captureAnrRate = v(.captureAnrRate, 1)
+        noiseGateOn = v(.noiseGateOn, false); noiseGateThrDb = v(.noiseGateThrDb, -50)
+        noiseGateAttndB = v(.noiseGateAttndB, -24); noiseGateAttackSec = v(.noiseGateAttackSec, 0.005)
+        noiseGateReleaseSec = v(.noiseGateReleaseSec, 0.1)
+        commOn = v(.commOn, false); commInDb = v(.commInDb, 0); commOutDb = v(.commOutDb, 0)
+        commFilterOn = v(.commFilterOn, false)
+        commFilterBandsOn = v(.commFilterBandsOn, Array(repeating: false, count: 5))
+        commFilterFreqHz = v(.commFilterFreqHz, [200, 500, 1000, 2500, 6000])
+        commFilterGainDb = v(.commFilterGainDb, Array(repeating: 0, count: 5))
+        commFilterQ = v(.commFilterQ, Array(repeating: 1, count: 5))
+        commCompOn = v(.commCompOn, false); commCompLevel = v(.commCompLevel, 1)
+        commCompThrDb = v(.commCompThrDb, -24); commCompRefDb = v(.commCompRefDb, -12)
+        commCompRate = v(.commCompRate, 0.5); commCompAttackSec = v(.commCompAttackSec, 0.005)
+        commCompReleaseSec = v(.commCompReleaseSec, 0.1)
+        commNoiseGateOn = v(.commNoiseGateOn, false); commNoiseGateThrDb = v(.commNoiseGateThrDb, -50)
+        commNoiseGateAttndB = v(.commNoiseGateAttndB, -24)
+        commNoiseGateAttackSec = v(.commNoiseGateAttackSec, 0.005)
+        commNoiseGateReleaseSec = v(.commNoiseGateReleaseSec, 0.1)
+        commAnrOn = v(.commAnrOn, false); commAnrFloor = v(.commAnrFloor, 0.0316)
+        commAnrRate = v(.commAnrRate, 1)
     }
 
-    /// Clamps every field to its ABI range; non-finite values fall back per field.
-    /// The ranges and the high>low frequency repair match the HAL plugin's
-    /// `NormalizeParams()` exactly, and values are quantized to Float32 because
-    /// the plugin stores Params as float and serializes the effective values.
+    /// Clamps every field to its ABI range and quantizes floats to Float32.
+    /// Ranges, array padding/fixes and NaN behavior mirror xyaudio::NormalizeParams().
     func clamped() -> AudioParams {
-        func c(_ v: Double, _ lo: Double, _ hi: Double, _ fallback: Double) -> Double {
-            let base = v.isFinite ? min(hi, max(lo, v)) : fallback
+        func c(_ v: Double, _ lo: Double, _ hi: Double) -> Double {
+            let base = v.isFinite ? min(hi, max(lo, v)) : lo
             return Double(Float(base))
         }
+        func arr(_ src: [Float], _ count: Int, _ lo: Double, _ hi: Double, pad: Float = 0) -> [Float] {
+            var out = Array(src.prefix(count))
+            while out.count < count { out.append(pad) }
+            return out.map { Float(c(Double($0), lo, hi)) }
+        }
         var p = self
-        p.version = 1
-        p.masterInDb = c(p.masterInDb, -12, 12, 0)
-        p.masterOutDb = c(p.masterOutDb, -24, 6, 0)
-        p.bassGainDb = c(p.bassGainDb, -12, 15, 0)
-        p.bassFreqHz = c(p.bassFreqHz, 30, 300, 250)
-        p.bassQOct = c(p.bassQOct, 0.3, 3, 0.707)
-        p.voiceGainDb = c(p.voiceGainDb, -12, 15, 0)
-        p.voiceLowHz = c(p.voiceLowHz, 200, 2000, 500)
-        p.voiceHighHz = c(p.voiceHighHz, 1000, 8000, 4000)
-        if p.voiceHighHz <= p.voiceLowHz {
-            p.voiceHighHz = min(p.voiceLowHz + 100, 8000)
-        }
-        p.presenceDb = c(p.presenceDb, -6, 12, 0)
-        p.trebleGainDb = c(p.trebleGainDb, -12, 15, 0)
-        p.trebleFreqHz = c(p.trebleFreqHz, 3000, 12000, 8000)
-        var bands = Array(p.eqBands.prefix(Self.eqBandCount))
-        while bands.count < Self.eqBandCount { bands.append(0) }
-        p.eqBands = bands.map { Float(c(Double($0), -12, 12, 0)) }
-        p.widthAmount = c(p.widthAmount, 0, 1, 0.5)
-        p.widthLowHz = c(p.widthLowHz, 20, 1000, 200)
-        p.widthHighHz = c(p.widthHighHz, 1000, 12000, 4000)
-        if p.widthHighHz <= p.widthLowHz {
-            p.widthHighHz = min(p.widthLowHz + 100, 12000)
-        }
-        p.surroundAmount = c(p.surroundAmount, 0, 1, 0.5)
-        p.reverbAmount = c(p.reverbAmount, 0, 1, 0.316)
-        p.compLevel = c(p.compLevel, 0, 2, 1)
-        p.compFreqHz = c(p.compFreqHz, 50, 500, 200)
-        p.c1ThrDb = c(p.c1ThrDb, -60, 0, -36)
-        p.c1RefDb = c(p.c1RefDb, -30, 0, -12)
-        p.c1Rate = c(p.c1Rate, 0, 1, 0.5)
-        p.c1ReleaseSec = c(p.c1ReleaseSec, 0.01, 1, 0.15)
-        p.c2ThrDb = c(p.c2ThrDb, -60, 0, -36)
-        p.c2RefDb = c(p.c2RefDb, -30, 0, -12)
-        p.c2Rate = c(p.c2Rate, 0, 1, 0.5)
-        p.c2ReleaseSec = c(p.c2ReleaseSec, 0.01, 1, 0.05)
-        p.attThrDb = c(p.attThrDb, -30, 0, -18)
-        p.drcThrDb = c(p.drcThrDb, -80, 0, -70)
-        p.drcRate = c(p.drcRate, 0, 1, 0.97)
-        p.drcOutDb = c(p.drcOutDb, -12, 12, 1)
-        p.limiterThrDb = c(p.limiterThrDb, -12, 0, -1)
+        p.version = 2
+        p.masterInDb = c(p.masterInDb, -12, 12)
+        p.masterOutDb = c(p.masterOutDb, -24, 6)
+        p.streamInDb = c(p.streamInDb, -12, 12)
+        p.streamOutDb = c(p.streamOutDb, -24, 6)
+        p.bassGainDb = c(p.bassGainDb, -12, 15)
+        p.bassFreqHz = c(p.bassFreqHz, 30, 300)
+        p.bassQOct = c(p.bassQOct, 0.3, 3)
+        p.voiceGainDb = c(p.voiceGainDb, -12, 15)
+        p.voiceLowHz = c(p.voiceLowHz, 200, 2000)
+        p.voiceHighHz = c(p.voiceHighHz, 1000, 8000)
+        if p.voiceHighHz <= p.voiceLowHz { p.voiceHighHz = min(p.voiceLowHz + 100, 8000) }
+        p.presenceDb = c(p.presenceDb, -6, 12)
+        p.trebleGainDb = c(p.trebleGainDb, -12, 15)
+        p.trebleFreqHz = c(p.trebleFreqHz, 3000, 12000)
+        p.eqBands = arr(p.eqBands, 10, -12, 12)
+        p.widthAmount = c(p.widthAmount, 0, 1)
+        p.widthLowHz = c(p.widthLowHz, 20, 1000)
+        p.widthHighHz = c(p.widthHighHz, 1000, 12000)
+        if p.widthHighHz <= p.widthLowHz { p.widthHighHz = min(p.widthLowHz + 100, 12000) }
+        p.upmixAmount = c(p.upmixAmount, 0, 1)
+        p.surroundAmount = c(p.surroundAmount, 0, 1)
+        p.hp3dAmount = c(p.hp3dAmount, 0, 1)
+        p.hp3dFilterId = c(p.hp3dFilterId, 0, 15)
+        p.device3DAmount = c(p.device3DAmount, 0, 1)
+        p.device3DFilterId = c(p.device3DFilterId, 0, 15)
+        p.reverbAmount = c(p.reverbAmount, 0, 1)
+        p.reverbFilterId = c(p.reverbFilterId, 0, 15)
+        p.reverbDelaySec = c(p.reverbDelaySec, 0, 0.2)
+        p.reverbGainFactor = c(p.reverbGainFactor, 0, 2)
+        p.compLevel = c(p.compLevel, 0, 2)
+        p.compFreqHz = c(p.compFreqHz, 50, 500)
+        p.c1ThrDb = c(p.c1ThrDb, -60, 0)
+        p.c1RefDb = c(p.c1RefDb, -30, 0)
+        p.c1Rate = c(p.c1Rate, 0, 1)
+        p.c1ReleaseSec = c(p.c1ReleaseSec, 0.01, 1)
+        p.c2ThrDb = c(p.c2ThrDb, -60, 0)
+        p.c2RefDb = c(p.c2RefDb, -30, 0)
+        p.c2Rate = c(p.c2Rate, 0, 1)
+        p.c2ReleaseSec = c(p.c2ReleaseSec, 0.01, 1)
+        p.compAttackSec = c(p.compAttackSec, 0.001, 0.5)
+        p.compOutGainDb = c(p.compOutGainDb, -12, 12)
+        p.attThresholdsFL = arr(p.attThresholdsFL, 12, -60, 0)
+        p.attThresholdsFR = arr(p.attThresholdsFR, 12, -60, 0)
+        p.attResponseFL = arr(p.attResponseFL, 7, -60, 12)
+        p.attResponseFR = arr(p.attResponseFR, 7, -60, 12)
+        p.attBiasPercent = c(p.attBiasPercent, 0, 100)
+        p.drcThrDb = c(p.drcThrDb, -80, 0)
+        p.drcRate = c(p.drcRate, 0, 1)
+        p.drcOutDb = c(p.drcOutDb, -12, 12)
+        p.drcAttackSec = c(p.drcAttackSec, 0.001, 0.5)
+        p.drcReleaseSec = c(p.drcReleaseSec, 0.01, 2)
+        p.streamLimiterThrDb = c(p.streamLimiterThrDb, -12, 0)
+        p.limiterThrDb = c(p.limiterThrDb, -12, 0)
+        p.limiterReleaseSec = c(p.limiterReleaseSec, 0.01, 1)
+        p.deviceEqBands = arr(p.deviceEqBands, 10, -12, 12)
+        p.corrLowFreqHz = c(p.corrLowFreqHz, 20, 500)
+        p.corrLowGainDb = c(p.corrLowGainDb, -12, 12)
+        p.corrPeakFreqHz = c(p.corrPeakFreqHz, 200, 8000)
+        p.corrPeakGainDb = c(p.corrPeakGainDb, -12, 12)
+        p.corrPeakQ = c(p.corrPeakQ, 0.3, 5)
+        p.corrHighFreqHz = c(p.corrHighFreqHz, 2000, 16000)
+        p.corrHighGainDb = c(p.corrHighGainDb, -12, 12)
+        p.mbBandNbr = c(p.mbBandNbr, 2, 4)
+        p.mbFreq1 = c(p.mbFreq1, 40, 400)
+        p.mbFreq2 = c(p.mbFreq2, 200, 2000)
+        p.mbFreq3 = c(p.mbFreq3, 1000, 8000)
+        if p.mbFreq2 <= p.mbFreq1 { p.mbFreq2 = min(p.mbFreq1 + 50, 2000) }
+        if p.mbFreq3 <= p.mbFreq2 { p.mbFreq3 = min(p.mbFreq2 + 100, 8000) }
+        p.mbOutDb1 = c(p.mbOutDb1, -12, 12)
+        p.mbOutDb2 = c(p.mbOutDb2, -12, 12)
+        p.mbOutDb3 = c(p.mbOutDb3, -12, 12)
+        p.mbOutDb4 = c(p.mbOutDb4, -12, 12)
+        p.bassEnhFilterType = c(p.bassEnhFilterType, 0, 1)
+        p.bassEnhFreqMaxHz = c(p.bassEnhFreqMaxHz, 30, 200)
+        p.bassEnhFreqThreshHz = c(p.bassEnhFreqThreshHz, 80, 400)
+        p.bassEnhGainMaxDb = c(p.bassEnhGainMaxDb, 0, 15)
+        p.bassEnhThreshDb = c(p.bassEnhThreshDb, -60, 0)
+        p.bassEnhQ = c(p.bassEnhQ, 0.3, 3)
+        p.clipperThreshold = c(p.clipperThreshold, 0.5, 1)
+        p.volumeBoostGainDb = c(p.volumeBoostGainDb, -12, 12)
+        p.renderVolumeSupportDb = c(p.renderVolumeSupportDb, -24, 12)
+        p.renderAnrFloor = c(p.renderAnrFloor, 0.001, 0.2)
+        p.renderAnrRate = c(p.renderAnrRate, 0, 1)
+        p.captureEqBands = arr(p.captureEqBands, 10, -12, 12)
+        p.captureCompLevel = c(p.captureCompLevel, 0, 2)
+        p.captureCompThrDb = c(p.captureCompThrDb, -60, 0)
+        p.captureCompRefDb = c(p.captureCompRefDb, -30, 0)
+        p.captureCompRate = c(p.captureCompRate, 0, 1)
+        p.captureCompAttackSec = c(p.captureCompAttackSec, 0.001, 0.5)
+        p.captureCompReleaseSec = c(p.captureCompReleaseSec, 0.01, 1)
+        p.captureAnrFloor = c(p.captureAnrFloor, 0.001, 0.2)
+        p.captureAnrRate = c(p.captureAnrRate, 0, 1)
+        p.noiseGateThrDb = c(p.noiseGateThrDb, -80, 0)
+        p.noiseGateAttndB = c(p.noiseGateAttndB, -60, 0)
+        p.noiseGateAttackSec = c(p.noiseGateAttackSec, 0.001, 0.5)
+        p.noiseGateReleaseSec = c(p.noiseGateReleaseSec, 0.01, 2)
+        p.commInDb = c(p.commInDb, -12, 12)
+        p.commOutDb = c(p.commOutDb, -24, 6)
+        var fb = Array(p.commFilterBandsOn.prefix(5))
+        while fb.count < 5 { fb.append(false) }
+        p.commFilterBandsOn = fb
+        p.commFilterFreqHz = arr(p.commFilterFreqHz, 5, 40, 16000)
+        p.commFilterGainDb = arr(p.commFilterGainDb, 5, -12, 12)
+        p.commFilterQ = arr(p.commFilterQ, 5, 0.3, 5)
+        p.commCompLevel = c(p.commCompLevel, 0, 2)
+        p.commCompThrDb = c(p.commCompThrDb, -60, 0)
+        p.commCompRefDb = c(p.commCompRefDb, -30, 0)
+        p.commCompRate = c(p.commCompRate, 0, 1)
+        p.commCompAttackSec = c(p.commCompAttackSec, 0.001, 0.5)
+        p.commCompReleaseSec = c(p.commCompReleaseSec, 0.01, 1)
+        p.commNoiseGateThrDb = c(p.commNoiseGateThrDb, -80, 0)
+        p.commNoiseGateAttndB = c(p.commNoiseGateAttndB, -60, 0)
+        p.commNoiseGateAttackSec = c(p.commNoiseGateAttackSec, 0.001, 0.5)
+        p.commNoiseGateReleaseSec = c(p.commNoiseGateReleaseSec, 0.01, 2)
+        p.commAnrFloor = c(p.commAnrFloor, 0.001, 0.2)
+        p.commAnrRate = c(p.commAnrRate, 0, 1)
         return p
     }
 
-    // Match the board HAL presets before per-mode adjustments.
+    // Factory presets mirror R64/audio/hal/factory_params.hpp (HAL 1.3).
     static func factory(forMode mode: Int) -> AudioParams {
-        var p = AudioParams(
-            masterInDb: 0, masterOutDb: 0,
-            bassOn: true, bassGainDb: 6, bassFreqHz: 250, bassQOct: 0.707,
-            voiceOn: true, voiceGainDb: 4, voiceLowHz: 500, voiceHighHz: 4000, presenceDb: 0,
-            trebleOn: true, trebleGainDb: 4, trebleFreqHz: 8000,
-            eqOn: true, eqBands: Array(repeating: 0, count: eqBandCount),
-            widthOn: false, widthAmount: 0.5, widthLowHz: 200, widthHighHz: 4000,
-            surroundOn: false, surroundAmount: 0.5,
-            reverbOn: false, reverbAmount: 0.316228,
-            compOn: false, compLevel: 1, compFreqHz: 200,
-            c1ThrDb: -36, c1RefDb: -12, c1Rate: 0.5, c1ReleaseSec: 0.15,
-            c2ThrDb: -36, c2RefDb: -12, c2Rate: 0.5, c2ReleaseSec: 0.05,
-            attOn: true, attThrDb: -12.666667,
-            drcOn: false, drcThrDb: -70, drcRate: 0.97, drcOutDb: 1,
-            limiterOn: true, limiterThrDb: -1, firOn: true)
+        var p = AudioParams()
+        p.version = 2
+        p.bassOn = true; p.bassGainDb = 6; p.bassFreqHz = 250; p.bassQOct = 0.707
+        p.voiceOn = true; p.voiceGainDb = 4; p.voiceLowHz = 500; p.voiceHighHz = 4000
+        p.presenceDb = 0
+        p.trebleOn = true; p.trebleGainDb = 4; p.trebleFreqHz = 8000
+        p.eqOn = true; p.eqBands = Array(repeating: 0, count: 10)
+        p.widthOn = false; p.widthAmount = 0.5; p.widthLowHz = 200; p.widthHighHz = 4000
+        p.upmixOn = false; p.upmixAmount = 0.5
+        p.surroundOn = false; p.surroundAmount = 0.5
+        p.hp3dOn = false; p.hp3dAmount = 0.5; p.hp3dFilterId = 0
+        p.device3DOn = false; p.device3DAmount = 0.5; p.device3DFilterId = 1
+        p.reverbOn = false; p.reverbAmount = 0.316228
+        p.reverbFilterId = 0; p.reverbDelaySec = 0; p.reverbGainFactor = 1
+        p.compOn = false; p.compLevel = 1; p.compFreqHz = 200
+        p.c1ThrDb = -36; p.c1RefDb = -12; p.c1Rate = 0.5; p.c1ReleaseSec = 0.15
+        p.c2ThrDb = -36; p.c2RefDb = -12; p.c2Rate = 0.5; p.c2ReleaseSec = 0.05
+        p.compAttackSec = 0.005; p.compOutGainDb = 0
+        p.attOn = true
+        p.attThresholdsFL = [0, -2, -12, -15, -25, -25, -19, -19, -19, -13, -3, 0]
+        p.attThresholdsFR = p.attThresholdsFL
+        p.attResponseFL = [-26.039124, -30.829781, -31.811844, -29.527506, -30.013275, -30.977524, -32.769974]
+        p.attResponseFR = [-25.887238, -29.524450, -28.568857, -26.220560, -26.261875, -29.034369, -32.646328]
+        p.attBiasPercent = 13; p.attStereoReduction = true; p.attSmartness = false
+        p.drcOn = true; p.drcThrDb = -70; p.drcRate = 0.97; p.drcOutDb = 1
+        p.drcAttackSec = 0.005; p.drcReleaseSec = 0.1
+        p.streamLimiterOn = false; p.streamLimiterThrDb = -1
+        p.limiterOn = true; p.limiterThrDb = -1; p.limiterReleaseSec = 0.05
+        p.firOn = true
+        p.captureAnrFloor = 0.0316; p.captureAnrRate = 1
         switch mode {
         case 1: // Movie
             p.bassGainDb = 4
-            p.trebleOn = false
-            p.trebleGainDb = 0
+            p.trebleOn = false; p.trebleGainDb = 0
             p.voiceGainDb = 6
-            p.widthOn = true
-            p.surroundOn = true
-            p.reverbOn = true
-            p.compOn = true
+            p.widthOn = true; p.upmixOn = true; p.surroundOn = true
+            p.reverbOn = true; p.compOn = true
         case 2: // Gaming
             p.bassGainDb = 4
             p.trebleGainDb = 3
             p.voiceGainDb = 6
-            p.widthOn = true
-            p.surroundOn = true
+            p.widthOn = true; p.upmixOn = true; p.surroundOn = true
             p.reverbOn = true
         case 3: // Communication
             p.bassGainDb = 2
@@ -244,8 +485,7 @@ struct AudioParams: Codable, Equatable {
         }
         return p.clamped()
     }
-
- }
+}
 
 // MARK: - Built-in scene EQ presets (17 presets, per mode)
 
@@ -365,10 +605,10 @@ enum AudioProfileFacts {
     static let attenuatorFactorBiasPercent = 13.0
     static let attenuatorThresholdsFL: [Float] = [0, -2, -12, -15, -25, -25, -19, -19, -19, -13, -3, 0]
     static let attenuatorThresholdsFR: [Float] = [0, -2, -12, -15, -25, -25, -19, -19, -19, -13, -3, 0]
-    static let attenuatorResponseFL: [Float] = [-26.039, -30.830, -31.812, -29.528, -30.013, -30.978, -32.770]
-    static let attenuatorResponseFR: [Float] = [-25.887, -29.524, -28.569, -26.221, -26.262, -29.034, -32.646]
+    static let attenuatorResponseFL: [Float] = [-26.039124, -30.829781, -31.811844, -29.527506, -30.013275, -30.977524, -32.769974]
+    static let attenuatorResponseFR: [Float] = [-25.887238, -29.524450, -28.568857, -26.220560, -26.261875, -29.034369, -32.646328]
 
-    // Global configuration (capture chain is configured but not implemented in the render-only engine).
+    // Global configuration (capture DSP engine exists; HAL tap is render-only, captureRoute=0).
     static let renderState = 1
     static let captureState = 1
     static let captureAmbientNoiseReductionState = 1
@@ -410,6 +650,9 @@ struct AudioHALStatus: Equatable {
     var speakerName: String?
     var speakerUID: String?
     var paramsClamped: Bool? = nil
+    var paramsSchema: Int?
+    var captureEngine: Bool?
+    var captureRoute: Bool?
     var ready: Bool { tapActive == true && badFormat == false && sampleRate == 48000 }
 }
 
@@ -435,6 +678,49 @@ enum AudioParamsStore {
         guard (0...3).contains(mode), let data = encodeBinaryPlist(params) else { return }
         UserDefaults.standard.set(data, forKey: key(mode))
     }
+}
+
+/// Per-application profile mapping (bundle identifier -> mode 0..3) and the
+/// dynamic switch toggle. Pure Foundation so offline tests can exercise it;
+/// SpeakerController observes NSWorkspace activation and applies the mapping.
+enum AppProfileStore {
+    static let autoKey = "speaker.appProfiles.auto"
+    static let mapKey = "speaker.appProfiles.map"
+
+    static var autoSwitchEnabled: Bool {
+        get { UserDefaults.standard.bool(forKey: autoKey) }
+        set { UserDefaults.standard.set(newValue, forKey: autoKey) }
+    }
+
+    static func loadRules() -> [String: Int] {
+        guard let data = UserDefaults.standard.data(forKey: mapKey),
+              let raw = try? JSONDecoder().decode([String: Int].self, from: data) else { return [:] }
+        return raw.filter { (0...3).contains($0.value) }
+    }
+
+    private static func saveRules(_ rules: [String: Int]) {
+        if let data = try? JSONEncoder().encode(rules) {
+            UserDefaults.standard.set(data, forKey: mapKey)
+        }
+    }
+
+    static func mode(forBundleID id: String) -> Int? {
+        guard !id.isEmpty else { return nil }
+        return loadRules()[id]
+    }
+
+    static func setMode(_ mode: Int?, forBundleID id: String) {
+        guard !id.isEmpty else { return }
+        var rules = loadRules()
+        if let mode, (0...3).contains(mode) { rules[id] = mode } else { rules.removeValue(forKey: id) }
+        saveRules(rules)
+    }
+
+    static func clear() {
+        UserDefaults.standard.removeObject(forKey: mapKey)
+    }
+
+    static var count: Int { loadRules().count }
 }
 
 enum AudioHALClient {
@@ -838,6 +1124,9 @@ enum AudioHALClient {
             tapFormat: stringValue(["tapFormat"]),
             speakerName: stringValue(["speakerName"]),
             speakerUID: stringValue(["speakerUID"]),
-            paramsClamped: boolValue(["paramsClamped"]))
+            paramsClamped: boolValue(["paramsClamped"]),
+            paramsSchema: int64Value(["paramsSchema"]).map { Int($0) },
+            captureEngine: boolValue(["captureEngine"]),
+            captureRoute: boolValue(["captureRoute"]))
     }
 }

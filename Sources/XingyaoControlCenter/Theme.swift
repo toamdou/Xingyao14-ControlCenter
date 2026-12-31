@@ -33,8 +33,8 @@ enum XYTheme {
 
     // MARK: Background
 
-    static let bgTop = adaptive(light: 0xF7F8FC, dark: 0x0E1018)
-    static let bgBottom = adaptive(light: 0xEAEDF6, dark: 0x07080C)
+    static let bgTop = adaptive(light: 0xF8F6F1, dark: 0x10131C)
+    static let bgBottom = adaptive(light: 0xE7ECF6, dark: 0x07090F)
     static let glowAmber = adaptive(light: 0xB25F08, lightAlpha: 0.09, dark: 0xFFB454, darkAlpha: 0.13)
     static let glowSky = adaptive(light: 0x1667C4, lightAlpha: 0.07, dark: 0x6BB8FF, darkAlpha: 0.10)
     static let glowViolet = adaptive(light: 0x6042C0, lightAlpha: 0.05, dark: 0xB69CFF, darkAlpha: 0.06)
@@ -42,25 +42,25 @@ enum XYTheme {
     // MARK: Text
 
     static let textPrimary = adaptive(light: 0x161B26, lightAlpha: 0.94, dark: 0xFFFFFF, darkAlpha: 0.94)
-    static let textSecondary = adaptive(light: 0x2B3345, lightAlpha: 0.68, dark: 0xFFFFFF, darkAlpha: 0.60)
-    static let textTertiary = adaptive(light: 0x3D465A, lightAlpha: 0.52, dark: 0xFFFFFF, darkAlpha: 0.38)
+    static let textSecondary = adaptive(light: 0x4A5568, dark: 0xA8B2C4)
+    static let textTertiary = adaptive(light: 0x5C6678, dark: 0x8A94A8)
 
     // MARK: Accents (deepened in light appearance for contrast on pale glass)
 
-    static let amber = adaptive(light: 0xB25F08, dark: 0xFFB454)
-    static let gold = adaptive(light: 0xC78A12, dark: 0xFFD885)
-    static let mint = adaptive(light: 0x0B7C6D, dark: 0x5EEAD4)
+    static let amber = adaptive(light: 0x9A4F06, dark: 0xFFB454)
+    static let gold = adaptive(light: 0xB8730A, dark: 0xFFD885)
+    static let mint = adaptive(light: 0x0B6E5F, dark: 0x5EEAD4)
     static let sky = adaptive(light: 0x1667C4, dark: 0x6BB8FF)
-    static let coral = adaptive(light: 0xC02A44, dark: 0xFF7A85)
-    static let violet = adaptive(light: 0x6042C0, dark: 0xB69CFF)
-    static let slate = adaptive(light: 0x2B3345, lightAlpha: 0.62, dark: 0xFFFFFF, darkAlpha: 0.62)
+    static let coral = adaptive(light: 0xB4233B, dark: 0xFF7A85)
+    static let violet = adaptive(light: 0x4B45B8, dark: 0xA79CFF)
+    static let slate = adaptive(light: 0x5C6678, dark: 0x8A94A8)
 
     // MARK: Glass surfaces (static gradients, no blur)
 
-    static let cardFillTop = adaptive(light: 0xFFFFFF, lightAlpha: 0.86, dark: 0xFFFFFF, darkAlpha: 0.082)
-    static let cardFillBottom = adaptive(light: 0xFFFFFF, lightAlpha: 0.58, dark: 0xFFFFFF, darkAlpha: 0.030)
-    static let cardStrokeTop = adaptive(light: 0x0F172A, lightAlpha: 0.10, dark: 0xFFFFFF, darkAlpha: 0.17)
-    static let cardStrokeBottom = adaptive(light: 0x0F172A, lightAlpha: 0.04, dark: 0xFFFFFF, darkAlpha: 0.05)
+    static let cardFillTop = adaptive(light: 0xFFFFFF, lightAlpha: 0.86, dark: 0xFFFFFF, darkAlpha: 0.095)
+    static let cardFillBottom = adaptive(light: 0xFFFFFF, lightAlpha: 0.58, dark: 0xFFFFFF, darkAlpha: 0.040)
+    static let cardStrokeTop = adaptive(light: 0xFFFFFF, lightAlpha: 0.92, dark: 0xFFFFFF, darkAlpha: 0.20)
+    static let cardStrokeBottom = adaptive(light: 0x0F172A, lightAlpha: 0.10, dark: 0xFFFFFF, darkAlpha: 0.10)
 
     static let controlFill = adaptive(light: 0x0F172A, lightAlpha: 0.045, dark: 0xFFFFFF, darkAlpha: 0.045)
     static let controlFillStrong = adaptive(light: 0x0F172A, lightAlpha: 0.055, dark: 0xFFFFFF, darkAlpha: 0.055)
@@ -72,12 +72,12 @@ enum XYTheme {
     static let tileFillBottomActive = adaptive(light: 0xFFFFFF, lightAlpha: 0.66, dark: 0xFFFFFF, darkAlpha: 0.050)
 
     static let insetFill = adaptive(light: 0x0F172A, lightAlpha: 0.035, dark: 0xFFFFFF, darkAlpha: 0.035)
-    static let insetStroke = adaptive(light: 0x0F172A, lightAlpha: 0.08, dark: 0xFFFFFF, darkAlpha: 0.065)
+    static let insetStroke = adaptive(light: 0x0F172A, lightAlpha: 0.10, dark: 0xFFFFFF, darkAlpha: 0.10)
 
     static let chipFill = adaptive(light: 0x0F172A, lightAlpha: 0.05, dark: 0xFFFFFF, darkAlpha: 0.055)
     static let chipStroke = adaptive(light: 0x0F172A, lightAlpha: 0.08, dark: 0xFFFFFF, darkAlpha: 0.08)
 
-    static let hairline = adaptive(light: 0x0F172A, lightAlpha: 0.075, dark: 0xFFFFFF, darkAlpha: 0.06)
+    static let hairline = adaptive(light: 0x0F172A, lightAlpha: 0.10, dark: 0xFFFFFF, darkAlpha: 0.10)
     static let track = adaptive(light: 0x0F172A, lightAlpha: 0.085, dark: 0xFFFFFF, darkAlpha: 0.08)
     static let gridLine = adaptive(light: 0x0F172A, lightAlpha: 0.085, dark: 0xFFFFFF, darkAlpha: 0.055)
 
@@ -89,7 +89,7 @@ enum XYTheme {
     static let toastShadow = adaptive(light: 0x0F172A, lightAlpha: 0.16, dark: 0x000000, darkAlpha: 0.35)
 
     /// Dynamic NSColor for the NSWindow so the opaque native title bar follows the system appearance.
-    static let nsWindowBackground = adaptiveNSColor(light: ns(0xF1F3F9), dark: ns(0x0B0C12))
+    static let nsWindowBackground = adaptiveNSColor(light: ns(0xF6F5F1), dark: ns(0x0E1118))
 }
 
 // MARK: - App background
@@ -179,7 +179,7 @@ struct SurfaceCard<Content: View>: View {
             .overlay {
                 shape.strokeBorder(LinearGradient(colors: [XYTheme.cardStrokeTop, XYTheme.cardStrokeBottom],
                                                   startPoint: .topLeading, endPoint: .bottomTrailing),
-                                   lineWidth: 1)
+                                   lineWidth: 0.8)
             }
             // No layer shadow here on purpose: large blurred shadows force offscreen
             // passes and drive WindowServer hard on the 780M software-ish compositor.

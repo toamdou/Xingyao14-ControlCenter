@@ -1,0 +1,1203 @@
+openapi: 3.0.3
+info:
+  title: XingyaoControlCenter Internal Service & Data Contract
+  version: 38.0.0
+  description: |
+    星耀控制中心 R38 进程内服务与数据契约（OpenAPI 3.0 风格描述，非 HTTP 服务）。
+    所有 path 对应 Swift 内部服务接口 / Combine Publisher / CommandBus 通道，
+    传输层由进程内方法调用与通知承担，见各 operation 的 x-swift-binding。
+
+    平台：macOS 26.0+ 独占。
+    权威数据源：AppleSmartBattery EC（mW 精度）；驱动 debug.phx_pm_* sysctl 仅作分项趋势与诊断（标注估算）。
+    禁止把 debug.phx_pm_apu_mw 直接作为整机 liveWatts 显示。
+  contact:
+    name: XingyaoControlCenter Architecture
+    email: local.xingyao.controlcenter@example.invalid
+servers:
+  - url: inproc://local.xingyao.controlcenter/v1
+    description: 进程内总线（AppKit 主壳 / SwiftUI 保留页 / 采样引擎）
+tags:
+  - name: Sources
+    description: 协议化数据源与新鲜度门控
+  - name: Sampler
+    description: 低耗电自适应采样引擎与状态机
+  - name: Telemetry
+    description: 遥测快照与按域发布（兼容现有 Telemetry 字段）
+  - name: Power
+    description: 功耗仲裁、精度模型与校准
+  - name: Commands
+    description: 写入命令、串行 OperationQueue 与状态机
+  - name: Events
+    description: 事件驱动唤醒与错误码
+
+paths:
+  /sources:
+    get:
+      tags: [Sources]
+      summary: 列出已注册数据源与当前可用性
+      operationId: listPowerSources
+      x-swift-binding: PowerSourceRegistry.sources() -> [SourceDescriptor]
+      responses:
+        '200':
+          description: 数据源清单
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sources]
+                properties:
+                  sources:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SourceDescriptor'
+
+  /sources/{sourceId}/sample:
+    get:
+      tags: [Sources]
+      summary: 按协议读取一次数据源样本（由采样队列调用，禁止主线程）
+      operationId: readSourceSample
+      x-swift-binding: PowerSourceProtocol.sample() -> SourceSample
+      x-thread: utility-serial-queue
+      parameters:
+        - $ref: '#/components/parameters/sourceId'
+      responses:
+        '200':
+          description: 采样成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SourceSample'
+        '422':
+          description: 门控失败（见错误码 E_SAMPLE_GATED / E_SAMPLE_SATURATED / E_DRIVER_STALE）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /sampler/state:
+    get:
+      tags: [Sampler]
+      summary: 查询自适应采样状态机当前状态与通道节奏
+      operationId: getSamplerState
+      x-swift-binding: SamplingStateMachine.current -> SamplerState
+      responses:
+        '200':
+          description: 当前采样状态
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SamplerState'
+    put:
+      tags: [Sampler]
+      summary: 按可见性/事件/写入结果推进状态机
+      operationId: transitionSamplerState
+      x-swift-binding: SamplingStateMachine.handle(_:)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SamplerTransition'
+      responses:
+        '200':
+          description: 转换后的状态
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SamplerState'
+        '409':
+          description: 非法状态转换
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /power/authority:
+    get:
+      tags: [Power]
+      summary: 查询当前整机功率权威仲裁结果
+      operationId: getPowerAuthority
+      x-swift-binding: PowerAuthorityArbiter.resolve(_:) -> PowerAuthorityResult
+      responses:
+        '200':
+          description: 仲裁结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PowerAuthorityResult'
+
+  /power/calibration:
+    get:
+      tags: [Power]
+      summary: 查询 SMU 校准系数 k 与置信度
+      operationId: getSmuCalibration
+      x-swift-binding: SmuCalibrator.state -> CalibrationState
+      responses:
+        '200':
+          description: 校准状态
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalibrationState'
+    post:
+      tags: [Power]
+      summary: 提交一个电池放电稳态窗口用于拟合校准系数
+      operationId: submitCalibrationWindow
+      x-swift-binding: SmuCalibrator.observe(window:)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CalibrationWindow'
+      responses:
+        '200':
+          description: 已接收窗口
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalibrationState'
+        '422':
+          description: 窗口不满足稳态条件
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /telemetry/snapshot:
+    get:
+      tags: [Telemetry]
+      summary: 获取最新不可变遥测快照（兼容现有 Telemetry 字段）
+      operationId: getTelemetrySnapshot
+      x-swift-binding: DomainPublisher.latest -> TelemetrySnapshot
+      responses:
+        '200':
+          description: 遥测快照
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelemetrySnapshot'
+
+  /telemetry/domains/{domain}:
+    get:
+      tags: [Telemetry]
+      summary: 按域订阅遥测切片（Equatable + removeDuplicates，消除全量广播）
+      operationId: subscribeDomain
+      x-swift-binding: "DomainPublisher.publisher(for: Section) -> AnyPublisher<T, Never>"
+      parameters:
+        - name: domain
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [summary, power, driver, display, video, network, system, health]
+      responses:
+        '200':
+          description: 域切片；值未变化时零发布
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DomainSlice'
+
+  /commands:
+    post:
+      tags: [Commands]
+      summary: 提交写入命令至串行 CommandBus（保留 ControlBridge / LocalAdmin / DRRConfirmation 链路）
+      operationId: submitCommand
+      x-swift-binding: CommandBus.submit(_:WriteCommand) -> CommandReceipt
+      x-thread: serial-OperationQueue
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WriteCommand'
+      responses:
+        '202':
+          description: 已受理，状态机进入 pending
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandReceipt'
+        '400':
+          description: 命令参数非法或不在白名单
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: 已有进行中命令，拒绝并发写入
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /commands/{commandId}:
+    get:
+      tags: [Commands]
+      summary: 查询写入状态机进度与取消
+      operationId: getCommandState
+      x-swift-binding: CommandBus.state(for:) -> WriteState
+      parameters:
+        - $ref: '#/components/parameters/commandId'
+      responses:
+        '200':
+          description: 当前写入状态
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandState'
+        '404':
+          description: 命令不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      tags: [Commands]
+      summary: 取消等待中的授权或 DRR 确认
+      operationId: cancelCommand
+      x-swift-binding: CommandBus.cancel(_:)
+      parameters:
+        - $ref: '#/components/parameters/commandId'
+      responses:
+        '200':
+          description: 已请求取消
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandState'
+        '409':
+          description: 命令已超出可取消阶段
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /events:
+    get:
+      tags: [Events]
+      summary: 查询事件驱动唤醒总线最近事件（诊断用）
+      operationId: listWakeEvents
+      x-swift-binding: EventWakeBus.recentEvents()
+      responses:
+        '200':
+          description: 最近唤醒事件列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [events]
+                properties:
+                  events:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WakeEvent'
+
+components:
+  parameters:
+    sourceId:
+      name: sourceId
+      in: path
+      required: true
+      description: 数据源标识
+      schema:
+        $ref: '#/components/schemas/SourceId'
+    commandId:
+      name: commandId
+      in: path
+      required: true
+      description: CommandBus 命令唯一标识
+      schema:
+        type: string
+        format: uuid
+
+  schemas:
+    SourceId:
+      type: string
+      enum:
+        - apple_smart_battery_ec
+        - iopm_power_source
+        - phx_smu_sysctl
+        - panel_bridge_sysctl
+        - control_bridge_whitelist
+        - corewlan
+        - static_diagnostics
+      description: >
+        主机实现仅包含 AppleSmartBattery + IOKit 电源通知 + phx 驱动 sysctl 及现有白名单静态诊断。
+        协议化接口预留 IOReport / AppleSMC PSTR 扩展点，但本机无 libIOReport.dylib，不启用。
+
+    SourceDescriptor:
+      type: object
+      required: [id, tier, intervalMs, rootRequired]
+      properties:
+        id:
+          $ref: '#/components/schemas/SourceId'
+        tier:
+          type: string
+          enum: [P0, P1, P2, P3, eventOnly]
+        intervalMs:
+          type: integer
+          description: 当前状态下的目标采样间隔（毫秒）；0 表示仅事件驱动
+        rootRequired:
+          type: boolean
+          description: AppleSmartBattery / IOKit 读取恒为 false
+        available:
+          type: boolean
+        x-legacy-field:
+          type: string
+          description: 对应的旧采集入口，例如 TelemetryCollector.readBattery / PowerLab.collect
+
+    SourceSample:
+      type: object
+      required: [sourceId, monotonicNs, accepted]
+      properties:
+        sourceId:
+          $ref: '#/components/schemas/SourceId'
+        monotonicNs:
+          type: integer
+          format: int64
+          description: mach_absolute_time() 转换后的单调纳秒时间戳，用于真实 Δt
+        accepted:
+          type: boolean
+          description: 是否通过门控（电压/电流/饱和/300W/Δt/驱动新鲜度）
+        rejectReason:
+          $ref: '#/components/schemas/ErrorCode'
+        batteryEc:
+          $ref: '#/components/schemas/BatteryECSample'
+        driverMetrics:
+          $ref: '#/components/schemas/DriverMetricsSample'
+
+    BatteryECSample:
+      type: object
+      description: AppleSmartBattery IORegistry 原始与解码样本（零 root，约 1 Hz 更新）
+      required: [voltageMv, instantAmperageMa, externalConnected, isCharging]
+      properties:
+        voltageMv:
+          type: integer
+          description: Voltage，mV；有效区间 6000...20000
+        instantAmperageMa:
+          type: integer
+          format: int64
+          description: >
+            InstantAmperage 带符号 mA。64 位二补码（如 18446744073709548xxx）必须按
+            NSNumber.int32Value / int64Value 解析为负值，禁止无符号截断。>0 充电，<0 放电。
+        externalConnected:
+          type: boolean
+          description: ExternalConnected
+        isCharging:
+          type: boolean
+          description: IsCharging
+        batteryInstalled:
+          type: boolean
+        batteryPct:
+          type: integer
+          description: 兼容 Telemetry.battPct
+        systemPct:
+          type: integer
+          description: 兼容 Telemetry.battSysPct
+        remainingMin:
+          type: integer
+          description: 兼容 Telemetry.battRemainingMin，-1 表示未知
+        cycleCount:
+          type: integer
+          description: 兼容 Telemetry.battCycle
+        fullMah:
+          type: integer
+          description: 兼容 Telemetry.battFullMah
+        designMah:
+          type: integer
+          description: 兼容 Telemetry.battDesignMah
+        signedPowerMw:
+          type: integer
+          description: "新增 R38：V_mV * I_mA / 1000，带符号；+ 充电，− 放电；|值| > 300000 时丢弃"
+        x-added-in-r38:
+          type: boolean
+          enum: [true]
+
+    DriverMetricsSample:
+      type: object
+      description: PhxBringup.kext debug.phx_pm_* SMU 指标（APU/SoC/GPU 分项趋势与诊断，估算，非整机功率）
+      properties:
+        pmState:
+          type: integer
+          description: "debug.phx_pm_state；1 运行，0 未启动，<0 故障"
+          x-legacy-field: Telemetry.pmState
+        pmMs:
+          type: integer
+          description: "debug.phx_pm_ms；gPmMs=250，GFXOFF 空闲自动 500"
+          x-added-in-r38: true
+        pmUpdates:
+          type: integer
+          format: int64
+          description: "debug.phx_pm_updates；SMU 指标表读取单调计数，驱动新鲜度门控核心字段"
+          x-added-in-r38: true
+        driverFresh:
+          type: boolean
+          description: 新增 R38：pmState==1 && pmMs>0 && pmUpdates 在 max(2*pmMs,1500)ms 内增长
+          x-added-in-r38: true
+        apuMw:
+          type: integer
+          description: "debug.phx_pm_apu_mw（ApuPower）；仅分项估算，禁止作为整机 liveWatts"
+          x-legacy-field: Telemetry.apuMw
+        socketMw:
+          type: integer
+          description: "debug.phx_pm_socket_mw（CurrentSocketPower）；9-30W 毛刺，仅诊断"
+          x-legacy-field: Telemetry.socketMw
+        socketMwAvg:
+          type: integer
+          description: "debug.phx_pm_socket_mw_avg（AverageSocketPower）；≈apuMw，校准参考基线"
+          x-legacy-field: Telemetry.socketMwAvg
+        coreMwAvg:
+          type: integer
+          description: "debug.phx_pm_core_mw_avg"
+          x-legacy-field: Telemetry.coreMwAvg
+        vddMw:
+          type: integer
+          description: "debug.phx_pm_vdd_mw（VDDCR_VDD 轨）"
+          x-added-in-r38: true
+        socMw:
+          type: integer
+          description: "debug.phx_pm_soc_mw（VDDCR_SOC 轨）"
+          x-legacy-field: Telemetry.socMw
+        gfxClk:
+          type: integer
+          description: "debug.phx_pm_gfxclk，MHz"
+          x-legacy-field: Telemetry.gfxClk
+        gfxBusy:
+          type: integer
+          description: "debug.phx_pm_busy，%"
+          x-legacy-field: Telemetry.gfxBusy
+        gfxTempC:
+          type: number
+          format: double
+          description: "debug.phx_pm_gfx_temp / 100，°C；格式化 %d °C"
+          x-legacy-field: Telemetry.gfxTempC
+        socTempC:
+          type: number
+          format: double
+          description: "debug.phx_pm_soc_temp / 100，°C"
+          x-legacy-field: Telemetry.socTempC
+        throttler:
+          type: integer
+          description: "debug.phx_pm_throttler"
+          x-legacy-field: Telemetry.throttler
+        gfxoff:
+          type: integer
+          description: "debug.phx_pm_gfxoff"
+          x-legacy-field: Telemetry.gfxoff
+        gfxoffState:
+          type: integer
+          description: "debug.phx_pm_gfxoff_state"
+          x-legacy-field: Telemetry.gfxoffState
+        gfxAllows:
+          type: integer
+          description: "debug.phx_pm_gfx_allows"
+          x-legacy-field: Telemetry.gfxAllows
+        pmMode:
+          type: integer
+          description: "debug.phx_pm_mode"
+          x-legacy-field: Telemetry.pmMode
+        dpmMin:
+          type: integer
+          x-legacy-field: Telemetry.dpmMin
+        dpmMax:
+          type: integer
+          x-legacy-field: Telemetry.dpmMax
+        hardMin:
+          type: integer
+          x-legacy-field: Telemetry.hardMin
+        softMax:
+          type: integer
+          x-legacy-field: Telemetry.softMax
+        gfxMax:
+          type: integer
+          x-legacy-field: Telemetry.gfxMax
+        boosts:
+          type: integer
+          nullable: true
+          x-legacy-field: Telemetry.boosts
+        drops:
+          type: integer
+          nullable: true
+          x-legacy-field: Telemetry.drops
+
+    PowerAuthority:
+      type: string
+      enum:
+        - batteryEC
+        - batteryECSupplement
+        - chargingEC
+        - calibratedSMU
+        - unavailable
+      description: |
+        数据源仲裁结果：
+        - batteryEC：电池放电，EC 为整机功率权威源
+        - batteryECSupplement：接电但电池补电，EC 为补电权威源，整机负载仅知下限
+        - chargingEC：接电充电，EC 仅测得充电功率，系统负载需校准估算或不可观测
+        - calibratedSMU：经 k 校准的 SMU 估算（必须标注「估算」与置信度）
+        - unavailable：无可用权威/估算值，UI 显示「—」
+      x-added-in-r38: true
+
+    PowerAuthorityResult:
+      type: object
+      required: [authority, isEstimate, liveWatts, label]
+      properties:
+        authority:
+          $ref: '#/components/schemas/PowerAuthority'
+        isEstimate:
+          type: boolean
+          description: 为 true 时 UI 必须显示「估算」角标，禁止当作权威整机读数
+        liveWatts:
+          type: number
+          format: double
+          nullable: true
+          description: "整机功率 W，唯一格式化 %.1f W；null 表示不可观测"
+        batteryFlowWatts:
+          type: number
+          format: double
+          nullable: true
+          description: "带符号电池功率 W，唯一格式化 ±%.1f W；+ 充电，− 放电"
+        apuEstimateWatts:
+          type: number
+          format: double
+          nullable: true
+          description: "SMU APU 封装估算 W；仅分项展示，禁止进入 liveWatts"
+        calibrationK:
+          type: number
+          format: double
+          nullable: true
+        confidence:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        label:
+          type: string
+          description: 面向用户的仲裁说明，例如「电池供电 · EC 实测」「接电未充电 · 校准估算」
+        x-added-in-r38:
+          type: boolean
+          enum: [true]
+
+    CalibrationState:
+      type: object
+      required: [k, confidence, validWindowCount, persistent]
+      properties:
+        k:
+          type: number
+          format: double
+          description: "clamp(median(P_discharge / (socketMwAvg/1000)), 0.20, 1.50)"
+        confidence:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+          description: "min(1, validWindowCount/20)；<0.3 不允许输出 calibratedSMU"
+        validWindowCount:
+          type: integer
+        persistent:
+          type: boolean
+          description: 是否已写入 UserDefaults 并可在重启后复核
+      x-added-in-r38: true
+
+    CalibrationWindow:
+      type: object
+      required: [startMonotonicNs, durationMs, meanDischargeWatts, meanSocketAvgWatts, maxSlopeWPerSec]
+      properties:
+        startMonotonicNs:
+          type: integer
+          format: int64
+        durationMs:
+          type: integer
+          minimum: 8000
+        meanDischargeWatts:
+          type: number
+          format: double
+        meanSocketAvgWatts:
+          type: number
+          format: double
+        maxSlopeWPerSec:
+          type: number
+          format: double
+          maximum: 0.5
+        displayHzStable:
+          type: boolean
+        gfxBusyStable:
+          type: boolean
+      x-added-in-r38: true
+
+    SamplerState:
+      type: string
+      enum: [suspended, eventDriven, visibleActive, visibleIdle, waking, writeFollowUp]
+      description: |
+        自适应采样状态机：
+        - suspended：睡眠/屏灭/锁屏，取消所有定时器
+        - eventDriven：无可见 UI，高频暂停，≥10s 保底 + IOKit 事件
+        - visibleActive：窗口/弹窗可见且活跃，P0 250-500ms / P1 1s / P2 8-12s
+        - visibleIdle：窗口可见但 30s 无输入，P0 1s / P1 2s / P2 12s
+        - waking：唤醒复位单调时钟/滤波器/驱动门控
+        - writeFollowUp：写入后 3-5s 回读确认
+      x-added-in-r38: true
+
+    SamplerTransition:
+      type: object
+      required: [trigger]
+      properties:
+        trigger:
+          type: string
+          enum:
+            - popoverShown
+            - popoverClosed
+            - mainWindowShown
+            - mainWindowClosed
+            - userInput
+            - idle30s
+            - willSleep
+            - didWake
+            - screenAsleep
+            - screenAwake
+            - sessionActive
+            - batteryInterest
+            - powerSourceNotify
+            - commandAccepted
+            - commandSettled
+        monotonicNs:
+          type: integer
+          format: int64
+      x-added-in-r38: true
+
+    ChannelSchedule:
+      type: object
+      required: [channel, intervalMs, effectiveSampleHz, active]
+      properties:
+        channel:
+          type: string
+          enum: [P0_power, P1_driver, P2_static, P3_writeReadback]
+        intervalMs:
+          type: integer
+        effectiveSampleHz:
+          type: number
+          format: double
+          description: 有效新样本频率，不是盲读频率；EC 约束 P0 真实新样本 ≤ ~1 Hz
+        active:
+          type: boolean
+      x-added-in-r38: true
+
+    HealthLevel:
+      type: integer
+      enum: [0, 1, 2]
+      description: "0 ok, 1 warn, 2 error；仅配 SF Symbol + 文案，禁止 emoji"
+      x-legacy-field: Store.HealthLevel
+
+    HealthItem:
+      type: object
+      required: [level, text]
+      properties:
+        level:
+          $ref: '#/components/schemas/HealthLevel'
+        text:
+          type: string
+        symbol:
+          type: string
+          description: SF Symbol 名称（checkmark.circle.fill / exclamationmark.triangle.fill / xmark.octagon.fill）
+      x-legacy-field: Store.HealthItem
+
+    TelemetrySnapshot:
+      type: object
+      description: |
+        R38 不可变遥测快照。绝大多数字段沿用现有 Telemetry.swift 命名以保持兼容；
+        新增字段均标注 x-added-in-r38。功率相关字段语义变更：
+        liveWatts 不再在接电时回落 apuMw，改由 powerAuthority 仲裁结果给出（可为 null）。
+      required: [timestampNs, powerAuthority, isEstimate, liveWatts, battWatts, battPowerSmoothed, apuMw, socketMwAvg]
+      properties:
+        timestampNs:
+          type: integer
+          format: int64
+          description: 快照生成的单调时间戳
+          x-added-in-r38: true
+        powerAuthority:
+          $ref: '#/components/schemas/PowerAuthority'
+        isEstimate:
+          type: boolean
+          x-added-in-r38: true
+        liveWatts:
+          type: number
+          format: double
+          nullable: true
+          description: "兼容 Telemetry.liveWatts；语义改为仲裁后的权威/校准整机功率 W，格式 %.1f W"
+          x-legacy-field: Telemetry.liveWatts
+        battWatts:
+          type: number
+          format: double
+          description: "兼容 Telemetry.battWatts；带符号 W = V*I/1e6，+ 充电，− 放电"
+          x-legacy-field: Telemetry.battWatts
+        battPowerSmoothed:
+          type: number
+          format: double
+          description: "兼容 Telemetry.battPowerSmoothed；升级为 median3 + Δt-EMA 输出"
+          x-legacy-field: Telemetry.battPowerSmoothed
+        apuEstimateWatts:
+          type: number
+          format: double
+          nullable: true
+          description: "新增 R38：SMU APU 封装估算 W，仅分项/诊断显示"
+          x-added-in-r38: true
+        driverFresh:
+          type: boolean
+          x-added-in-r38: true
+        channelSchedules:
+          type: array
+          description: 新增 R38：各分层通道当前采样间隔与有效新样本频率
+          items:
+            $ref: '#/components/schemas/ChannelSchedule'
+          x-added-in-r38: true
+        # --- 现有 SMU / GPU 字段（兼容 Telemetry.swift） ---
+        pmState:
+          type: integer
+          x-legacy-field: Telemetry.pmState
+        apuMw:
+          type: integer
+          description: 仅分项估算，禁止直显为整机 liveWatts
+          x-legacy-field: Telemetry.apuMw
+        socketMw:
+          type: integer
+          description: 瞬时毛刺量，仅诊断
+          x-legacy-field: Telemetry.socketMw
+        socketMwAvg:
+          type: integer
+          x-legacy-field: Telemetry.socketMwAvg
+        coreMwAvg:
+          type: integer
+          x-legacy-field: Telemetry.coreMwAvg
+        socMw:
+          type: integer
+          x-legacy-field: Telemetry.socMw
+        vddMw:
+          type: integer
+          x-added-in-r38: true
+        gfxClk:
+          type: integer
+          x-legacy-field: Telemetry.gfxClk
+        gfxMax:
+          type: integer
+          x-legacy-field: Telemetry.gfxMax
+        gfxBusy:
+          type: integer
+          x-legacy-field: Telemetry.gfxBusy
+        gfxTemp:
+          type: number
+          format: double
+          description: "°C（由 gfxTempC / 100 得），格式 %d °C"
+          x-legacy-field: Telemetry.gfxTemp
+        socTemp:
+          type: number
+          format: double
+          x-legacy-field: Telemetry.socTemp
+        throttler:
+          type: integer
+          x-legacy-field: Telemetry.throttler
+        gfxoff:
+          type: integer
+          x-legacy-field: Telemetry.gfxoff
+        gfxoffState:
+          type: integer
+          x-legacy-field: Telemetry.gfxoffState
+        gfxAllows:
+          type: integer
+          x-legacy-field: Telemetry.gfxAllows
+        pmMode:
+          type: integer
+          x-legacy-field: Telemetry.pmMode
+        dpmMin:
+          type: integer
+          x-legacy-field: Telemetry.dpmMin
+        dpmMax:
+          type: integer
+          x-legacy-field: Telemetry.dpmMax
+        softMax:
+          type: integer
+          x-legacy-field: Telemetry.softMax
+        hardMin:
+          type: integer
+          x-legacy-field: Telemetry.hardMin
+        boosts:
+          type: integer
+          nullable: true
+          x-legacy-field: Telemetry.boosts
+        drops:
+          type: integer
+          nullable: true
+          x-legacy-field: Telemetry.drops
+        # --- CPPC ---
+        cppcSupported:
+          type: integer
+          x-legacy-field: Telemetry.cppcSupported
+        cppcEnable:
+          type: integer
+          x-legacy-field: Telemetry.cppcEnable
+        epp:
+          type: integer
+          x-legacy-field: Telemetry.epp
+        cppcBoost:
+          type: integer
+          x-legacy-field: Telemetry.cppcBoost
+        lowPowerMode:
+          type: boolean
+          x-legacy-field: Telemetry.lowPowerMode
+        # --- 电池 ---
+        battPresent:
+          type: boolean
+          x-legacy-field: Telemetry.battPresent
+        battPct:
+          type: integer
+          x-legacy-field: Telemetry.battPct
+        battSysPct:
+          type: integer
+          x-legacy-field: Telemetry.battSysPct
+        battExternal:
+          type: boolean
+          x-legacy-field: Telemetry.battExternal
+        battCharging:
+          type: boolean
+          x-legacy-field: Telemetry.battCharging
+        currentAvailable:
+          type: boolean
+          x-legacy-field: Telemetry.currentAvailable
+        battVoltage:
+          type: integer
+          description: mV
+          x-legacy-field: Telemetry.battVoltage
+        battCurrentMa:
+          type: integer
+          format: int64
+          description: 带符号 mA（二补码解析）
+          x-legacy-field: Telemetry.battCurrentMa
+        battRemainingMin:
+          type: integer
+          x-legacy-field: Telemetry.battRemainingMin
+        battCycle:
+          type: integer
+          x-legacy-field: Telemetry.battCycle
+        battFullMah:
+          type: integer
+          x-legacy-field: Telemetry.battFullMah
+        battDesignMah:
+          type: integer
+          x-legacy-field: Telemetry.battDesignMah
+        # --- 显示 / 送显 ---
+        displayW:
+          type: integer
+          x-legacy-field: Telemetry.displayW
+        displayH:
+          type: integer
+          x-legacy-field: Telemetry.displayH
+        displayHz:
+          type: number
+          format: double
+          x-legacy-field: Telemetry.displayHz
+        iopOk:
+          type: integer
+          x-legacy-field: Telemetry.iopOk
+        drrOn:
+          type: boolean
+          nullable: true
+          x-legacy-field: Telemetry.drrOn
+        drrDetail:
+          type: string
+          x-legacy-field: Telemetry.drrDetail
+        gammaReady:
+          type: boolean
+          x-legacy-field: Telemetry.gammaReady
+        gammaDetail:
+          type: string
+          x-legacy-field: Telemetry.gammaDetail
+        zcEnabled:
+          type: integer
+          x-legacy-field: Telemetry.zcEnabled
+        zcWaiting:
+          type: boolean
+          x-legacy-field: Telemetry.zcWaiting
+        zcPermanent:
+          type: boolean
+          x-legacy-field: Telemetry.zcPermanent
+        zcFlips:
+          type: integer
+          x-legacy-field: Telemetry.zcFlips
+        zcFaults:
+          type: integer
+          x-legacy-field: Telemetry.zcFaults
+        auxBrightnessMNits:
+          type: integer
+          x-legacy-field: Telemetry.auxBrightnessMNits
+        panelEDID:
+          type: boolean
+          x-legacy-field: Telemetry.panelEDID
+        # --- 稳定性 / VCN / 空闲 / 网络 / 杂项 / 充电限制（沿用） ---
+        hangKills:
+          type: integer
+          x-legacy-field: Telemetry.hangKills
+        gcFaultHex:
+          type: string
+          x-legacy-field: Telemetry.gcFaultHex
+        vmNoMem:
+          type: integer
+          x-legacy-field: Telemetry.vmNoMem
+        vmNoRes:
+          type: integer
+          x-legacy-field: Telemetry.vmNoRes
+        vcnUp:
+          type: integer
+          x-legacy-field: Telemetry.vcnUp
+        mmvm:
+          type: integer
+          x-legacy-field: Telemetry.mmvm
+        vcnAv1Cap:
+          type: integer
+          x-legacy-field: Telemetry.vcnAv1Cap
+        vcnHevcBoardId:
+          type: integer
+          x-legacy-field: Telemetry.vcnHevcBoardId
+        vcnSubmits:
+          type: integer
+          x-legacy-field: Telemetry.vcnSubmits
+        vcnStuck:
+          type: integer
+          x-legacy-field: Telemetry.vcnStuck
+        vcnLostFences:
+          type: integer
+          x-legacy-field: Telemetry.vcnLostFences
+        mmvmFault:
+          type: string
+          x-legacy-field: Telemetry.mmvmFault
+        s0ixReady:
+          type: integer
+          x-legacy-field: Telemetry.s0ixReady
+        usb4:
+          type: integer
+          x-legacy-field: Telemetry.usb4
+        tbControllers:
+          type: integer
+          x-legacy-field: Telemetry.tbControllers
+        idleCstate:
+          type: integer
+          x-legacy-field: Telemetry.idleCstate
+        c3Pct:
+          type: number
+          format: double
+          x-legacy-field: Telemetry.c3Pct
+        s0i3TotalUs:
+          type: integer
+          format: int64
+          x-legacy-field: Telemetry.s0i3TotalUs
+        ecReady:
+          type: integer
+          x-legacy-field: Telemetry.ecReady
+        wifiUp:
+          type: boolean
+          x-legacy-field: Telemetry.wifiUp
+        awdlUp:
+          type: boolean
+          x-legacy-field: Telemetry.awdlUp
+        wifiTxMbps:
+          type: integer
+          x-legacy-field: Telemetry.wifiTxMbps
+        wifiRssi:
+          type: integer
+          x-legacy-field: Telemetry.wifiRssi
+        wifiChannel:
+          type: integer
+          x-legacy-field: Telemetry.wifiChannel
+        bootCanary:
+          type: boolean
+          x-legacy-field: Telemetry.bootCanary
+        daemonState:
+          type: string
+          x-legacy-field: Telemetry.daemonState
+        xyProfile:
+          type: string
+          x-legacy-field: Telemetry.xyProfile
+        xyWifi:
+          type: string
+          x-legacy-field: Telemetry.xyWifi
+        awdlPolicy:
+          type: string
+          x-legacy-field: Telemetry.awdlPolicy
+        cppcMode:
+          type: string
+          x-legacy-field: Telemetry.cppcMode
+        gpuCap:
+          type: string
+          x-legacy-field: Telemetry.gpuCap
+        vcnMode:
+          type: string
+          x-legacy-field: Telemetry.vcnMode
+        chargeStatusAvailable:
+          type: boolean
+          x-legacy-field: Telemetry.chargeStatusAvailable
+        chargeLimitWritable:
+          type: boolean
+          x-legacy-field: Telemetry.chargeLimitWritable
+        chargeLimit:
+          type: integer
+          x-legacy-field: Telemetry.chargeLimit
+        chargeEnabled:
+          type: integer
+          x-legacy-field: Telemetry.chargeEnabled
+        chargeBelow:
+          type: integer
+          x-legacy-field: Telemetry.chargeBelow
+        chargeDischargeAbove:
+          type: integer
+          x-legacy-field: Telemetry.chargeDischargeAbove
+        chargeStatusRaw:
+          type: string
+          x-legacy-field: Telemetry.chargeStatusRaw
+        healthItems:
+          type: array
+          items:
+            $ref: '#/components/schemas/HealthItem'
+          x-legacy-field: Store.healthItems
+        worstLevel:
+          $ref: '#/components/schemas/HealthLevel'
+          x-legacy-field: Store.worstLevel
+
+    DomainSlice:
+      type: object
+      description: 按域发布的 Equatable 切片，取代 TelemetryStore 的 15 个 @Published 全量扇出
+      required: [domain, revision]
+      properties:
+        domain:
+          type: string
+          enum: [summary, power, driver, display, video, network, system, health]
+        revision:
+          type: integer
+          format: int64
+          description: 单调修订号；removeDuplicates 后相同切片零发布
+        payload:
+          type: object
+          additionalProperties: true
+      x-added-in-r38: true
+
+    WriteCommand:
+      type: object
+      required: [kind, key]
+      properties:
+        kind:
+          type: string
+          enum: [ctlWrite, policy, preset, chargeLimit, drr, refreshRate, audio, hardwareGamma, powerAction, icc]
+        key:
+          type: string
+          description: ControlBridge.allowedFiles 白名单键或策略键
+        value:
+          type: string
+        displayId:
+          type: integer
+          description: 刷新率切换目标 CGDirectDisplayID
+        requiresAdmin:
+          type: boolean
+          description: 由 ControlBridge.ctlIsWritable 决定，不信任客户端
+      x-legacy-field: Store.run / Store.write / Store.requestDRR / Store.applyPreset
+
+    CommandReceipt:
+      type: object
+      required: [commandId, state]
+      properties:
+        commandId:
+          type: string
+          format: uuid
+        state:
+          $ref: '#/components/schemas/WriteState'
+      x-added-in-r38: true
+
+    WriteState:
+      type: string
+      enum: [idle, pending, authorizing, confirmed, failed, canceled]
+      description: |
+        统一写入状态机，取代 Store.busy + Toast + NSAlert + 终端轮询分裂反馈。
+        等待期 UI 全可交互，全局绑定按钮禁用与取消入口。
+      x-added-in-r38: true
+
+    CommandState:
+      type: object
+      required: [commandId, state]
+      properties:
+        commandId:
+          type: string
+          format: uuid
+        state:
+          $ref: '#/components/schemas/WriteState'
+        progressText:
+          type: string
+          nullable: true
+          description: 例如「正在等待驱动确认…」「设置已保存，启动保护结束后自动应用」
+        cancellable:
+          type: boolean
+        error:
+          $ref: '#/components/schemas/Error'
+        startedMonotonicNs:
+          type: integer
+          format: int64
+      x-added-in-r38: true
+
+    WakeEvent:
+      type: object
+      required: [monotonicNs, source, action]
+      properties:
+        monotonicNs:
+          type: integer
+          format: int64
+        source:
+          type: string
+          enum:
+            - AppleSmartBatteryInterest
+            - IOPMPowerSource
+            - NSWorkspaceWillSleep
+            - NSWorkspaceDidWake
+            - WindowVisibility
+            - ScreenAwakeState
+            - CommandBus
+        action:
+          type: string
+          enum: [wakeSampler, resetFilters, invalidateDriverGate, enterSuspended, boost]
+      x-added-in-r38: true
+
+    ErrorCode:
+      type: string
+      enum:
+        - E_SAMPLE_GATED
+        - E_SAMPLE_SATURATED
+        - E_SAMPLE_OUT_OF_RANGE
+        - E_SAMPLE_STALE_DELTA
+        - E_DRIVER_STALE
+        - E_EC_UNAVAILABLE
+        - E_CALIBRATION_INSUFFICIENT
+        - E_INVALID_ARGUMENT
+        - E_NOT_WHITELISTED
+        - E_ADMIN_DENIED
+        - E_ADMIN_TIMEOUT
+        - E_READBACK_MISMATCH
+        - E_DRR_BLOCKED
+        - E_DRR_EXPIRED
+        - E_DRR_REPLACED
+        - E_COMMAND_BUSY
+        - E_COMMAND_NOT_FOUND
+        - E_ILLEGAL_TRANSITION
+      description: |
+        R38 统一错误码。对应既有 BridgeError.denied / .invalidValue / .failed 与
+        DRRConfirmation.Phase(.blocked/.expired/.replaced) 的稳定映射。
+      x-added-in-r38: true
+
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          $ref: '#/components/schemas/ErrorCode'
+        message:
+          type: string
+          description: 面向用户的中文说明（内联状态行展示，不使用 3.2s 自动消失 Toast 作为唯一反馈）
+        retryable:
+          type: boolean
+        details:
+          type: object
+          additionalProperties: true

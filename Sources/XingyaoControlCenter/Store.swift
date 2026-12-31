@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import AppKit
 import CoreAudio
+import Combine
 
 enum StatusBarStyle: String, CaseIterable, Identifiable {
     case powerBattery = "功率 + 电量"
@@ -37,25 +38,8 @@ struct HealthItem: Identifiable {
 }
 
 /// Tailored to Xingyao 14 R10 / R10.1: no fake S0i3 green light, no RADV check.
-private let launchEnvironment: [HealthItem] = {
-    let fm = FileManager.default
-    let tool = Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/Runtime/bin/python3.13")
-    let p = Process()
-    p.executableURL = tool
-    p.arguments = ["-ISB", "-c", "import fcntl, tempfile, subprocess, math, pathlib"]
-    var ready = false
-    do { try p.run(); p.waitUntilExit(); ready = p.terminationStatus == 0 } catch {}
-    let dependencies = [("调度服务", "/Users/Shared/gpu/r20-policy.py"), ("音效 HAL", "/Library/Audio/Plug-Ins/HAL/XingyaoAudio.driver"), ("电池桥", "/Library/PrivilegedHelperTools/local.xingyao.battery"), ("指纹服务", "/usr/local/libexec/ntidd"), ("780M 驱动", "/Library/Extensions/PhxAccel.kext")]
-    var result = [HealthItem(level:ready ? .ok : .warn, text:ready ? "内置调度环境可用" : "内置调度环境缺失，请恢复完整控制中心")]
-    for (name, path) in dependencies {
-        let found = fm.fileExists(atPath:path)
-        result.append(HealthItem(level:found ? .ok : .warn,text:name + (found ? " · 已安装" : " · 未安装，对应功能不可用")))
-    }
-    return result
-}()
-
 func evaluateHealth(_ t: Telemetry) -> [HealthItem] {
-    var items: [HealthItem] = launchEnvironment
+    var items: [HealthItem] = []
 
     if t.hangKills > 0 || t.gcFaultHex != "0x0" || t.vmNoMem > 0 || t.vmNoRes > 0 {
         items.append(HealthItem(level: .error,
@@ -117,6 +101,8 @@ func evaluateHealth(_ t: Telemetry) -> [HealthItem] {
     return items
 }
 
+/// 兼容门面：保留全部既有 @Published 属性与方法签名，内部由 SamplingEngine /
+/// DomainPublisher / CommandBus 驱动；主线程不再执行 sound.poll() 或 2 s 全量刷新。
 final class TelemetryStore: ObservableObject {
     private let gentle = BackgroundECoreCage(initialEnabled: false)
     @Published var gentleCount = 0
@@ -148,23 +134,80 @@ final class TelemetryStore: ObservableObject {
     @Published var passwordlessHint: String = ""
     @Published var busy = false
     let sound = SpeakerController(preview: ProcessInfo.processInfo.environment["XY_SNAPSHOT_DIR"] != nil)
-    private let collector = TelemetryCollector()
-    private let pollQueue = DispatchQueue(label: "local.xingyao.cc.poll", qos: .utility)
-    private var timer: Timer?
+
+    // MARK: R38 后端组件（供新旧前端直接调用）
+    let collector = TelemetryCollector()
+    let engine: SamplingEngine
+    let commandBus = CommandBus()
+    let domainPublisher = DomainPublisher()
+
     private var toastWork: DispatchWorkItem?
-    private var inFlight = false
+    private let legacyLock = NSLock()
+    private var lastLegacyPublish = 0.0
+    private var pendingSnap: Telemetry?
+    private let soundLock = NSLock()
+    private var lastSoundPoll = 0.0
 
     var ctlWritable: Bool { ControlBridge.ctlIsWritable }
 
-    func start() {
-        sound.poll()
-        refresh()
-        timer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+    init() {
+        self.engine = SamplingEngine(collector: self.collector)
+        wireEngine()
+        wireCommandBus()
+    }
+
+    private func wireEngine() {
+        engine.onSnapshot = { [weak self] snap in
             guard let self else { return }
-            self.sound.poll()
-            if CGDisplayIsAsleep(CGMainDisplayID()) == 0 { self.refresh() }
+            self.domainPublisher.publish(snap)
+            self.scheduleLegacyPublish(snap)
         }
-        timer?.tolerance = 0.35
+        engine.onStateChange = { [weak self] state in
+            guard let self else { return }
+            var snap = self.domainPublisher.latest
+            snap.samplingState = state
+            self.domainPublisher.publish(snap)
+        }
+    }
+
+    private func wireCommandBus() {
+        commandBus.onStateChange = { [weak self] state, text in
+            guard let self else { return }
+            DispatchQueue.main.async {
+                self.busy = (state == .pending || state == .authorizing)
+                if state == .confirmed || state == .failed {
+                    if state == .failed { self.drrRequest = nil; self.drrProgress = "" }
+                    if !text.isEmpty { self.say(text) }
+                }
+            }
+        }
+        commandBus.onWriteSettled = { [weak self] in
+            self?.engine.wakeForWrite()
+        }
+        commandBus.onInvalidateChargeCache = { [weak self] in
+            self?.collector.invalidateChargeCache()
+        }
+        commandBus.onDRRStateChange = { [weak self] request, progress in
+            DispatchQueue.main.async {
+                self?.drrRequest = request
+                self?.drrProgress = progress
+            }
+        }
+    }
+
+    // MARK: 对外可见性 / 活跃度 / 写入回读接口
+
+    func setVisible(_ visible: Bool) { engine.setVisible(visible) }
+    func setUserActive(_ active: Bool) { engine.setUserActive(active) }
+    func wakeForWrite() { engine.wakeForWrite() }
+    func invalidateChargeCache() {
+        collector.invalidateChargeCache()
+        engine.wakeNow()
+    }
+
+    func start() {
+        engine.start()
+        scheduleSoundPoll()
         passwordlessHint = ctlWritable ? "免密写入已开启" : "当前写入需管理员授权"
     }
 
@@ -172,47 +215,74 @@ final class TelemetryStore: ObservableObject {
         gentle.setEnabled(false)
         care54.update(board54,telemetry,stop:true)
         sound.flush()
-        timer?.invalidate()
-        timer = nil
+        engine.stop()
     }
 
-    /// All sysctl / IOKit / file reads happen off the main thread.
+    /// 兼容入口：唤醒采样引擎；所有 sysctl / IOKit / 文件读取均在 .utility 串行队列。
     func refresh() {
         guard Thread.isMainThread else { DispatchQueue.main.async { [weak self] in self?.refresh() }; return }
-        guard !inFlight else { return }
-        inFlight = true
-        pollQueue.async { [weak self] in
-            guard let self = self else { return }
-            let snap = self.collector.collect()
-            self.prior54.update(snap)
-            let board=self.prior54
-            let items = evaluateHealth(snap)
-            let worst = items.map(\.level).max(by: { $0.rawValue < $1.rawValue }) ?? .ok
-            let writable = ControlBridge.ctlIsWritable
-            DispatchQueue.main.async {
-                self.inFlight = false
-                let old=self.board54
-                self.board54=board
-                self.features55.update(snap,board)
-                self.history54.accept(board,snap)
-                self.care54.update(board,snap)
-                if UserDefaults.standard.bool(forKey:"showKeys54"),old.fresh,board.fresh,old.cycle==board.cycle {
-                    if old.mode != board.mode {self.features55.present("Fn+X · "+board.mode)}
-                    if old.fields["kb"] != board.fields["kb"] {self.features55.present("键盘灯 · "+board.text("kb"))}
-                    if old.fields["kbfn"] != board.fields["kbfn"] {self.features55.present("Fn 锁 · "+board.bit("kbfn"))}
-                }
-                self.telemetry = snap
-                self.followPanel()
-                self.updateGentle()
-                self.healthItems = items
-                self.worstLevel = worst
-                self.passwordlessHint = writable ? "免密写入已开启" : "当前写入需管理员授权"
-                self.powerHistory.append(snap.liveWatts)
-                if self.powerHistory.count > 40 { self.powerHistory.removeFirst(self.powerHistory.count - 40) }
-                self.tempHistory.append(snap.gfxTemp)
-                if self.tempHistory.count > 40 { self.tempHistory.removeFirst(self.tempHistory.count - 40) }
-            }
+        engine.wakeNow()
+    }
+
+    /// 将旧 @Published 扇出节流至 <= 2 Hz，同时立即按域发布给新 AppKit 前端。
+    private func scheduleLegacyPublish(_ snap: Telemetry) {
+        legacyLock.lock()
+        pendingSnap = snap
+        let now = MonotonicClock.nowSeconds()
+        let due = now - lastLegacyPublish >= 0.45
+        if due { lastLegacyPublish = now }
+        legacyLock.unlock()
+        guard due else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.legacyLock.lock()
+            let latest = self.pendingSnap ?? snap
+            self.pendingSnap = nil
+            self.legacyLock.unlock()
+            self.applyLegacySnapshot(latest)
         }
+    }
+
+    private func applyLegacySnapshot(_ snap: Telemetry) {
+        prior54.update(snap)
+        let board=prior54
+        let items = evaluateHealth(snap)
+        let worst = items.map(\.level).max(by: { $0.rawValue < $1.rawValue }) ?? .ok
+        let writable = ControlBridge.ctlIsWritable
+        let old=self.board54
+        self.board54=board
+        self.features55.update(snap,board)
+        self.history54.accept(board,snap)
+        self.care54.update(board,snap)
+        if UserDefaults.standard.bool(forKey:"showKeys54"),old.fresh,board.fresh,old.cycle==board.cycle {
+            if old.mode != board.mode {self.features55.present("Fn+X · "+board.mode)}
+            if old.fields["kb"] != board.fields["kb"] {self.features55.present("键盘灯 · "+board.text("kb"))}
+            if old.fields["kbfn"] != board.fields["kbfn"] {self.features55.present("Fn 锁 · "+board.bit("kbfn"))}
+        }
+        self.telemetry = snap
+        self.followPanel()
+        self.updateGentle()
+        self.healthItems = items
+        self.worstLevel = worst
+        self.passwordlessHint = writable ? "免密写入已开启" : "当前写入需管理员授权"
+        // 不可观测时沿用上一点，避免图表把「—」误画为 0 W
+        if snap.arbitratedLiveWatts > 0 { self.powerHistory.append(snap.liveWatts) }
+        else if let last = self.powerHistory.last { self.powerHistory.append(last) }
+        if self.powerHistory.count > 40 { self.powerHistory.removeFirst(self.powerHistory.count - 40) }
+        self.tempHistory.append(snap.gfxTemp)
+        if self.tempHistory.count > 40 { self.tempHistory.removeFirst(self.tempHistory.count - 40) }
+        scheduleSoundPoll()
+    }
+
+    /// sound.poll() 必须在 .utility 队列执行而非主线程。
+    private func scheduleSoundPoll() {
+        soundLock.lock()
+        let now = MonotonicClock.nowSeconds()
+        let due = now - lastSoundPoll >= 2.0
+        if due { lastSoundPoll = now }
+        soundLock.unlock()
+        guard due else { return }
+        commandBus.scheduleBackground { [weak self] in self?.sound.poll() }
     }
 
     func say(_ msg: String) {
@@ -226,18 +296,7 @@ final class TelemetryStore: ObservableObject {
     }
 
     func run(_ label: String, _ body: @escaping () throws -> Void) {
-        guard !busy else { return }
-        busy = true
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            defer { DispatchQueue.main.async { self?.busy = false } }
-            do {
-                try body()
-                self?.say(label)
-                self?.refresh()
-            } catch {
-                self?.say(error.localizedDescription)
-            }
-        }
+        commandBus.submit(WriteCommand(kind: .policy, key: "legacy", label: label, body: body))
     }
 
     @Published var panelPolicy = PanelPolicy(rawValue: UserDefaults.standard.string(forKey:"xyPanelPolicy") ?? "") ?? .manual {
@@ -258,84 +317,28 @@ final class TelemetryStore: ObservableObject {
     func requestDRR(_ enabled: Bool) {
         guard drrRequest == nil else { return }
         if enabled { panelPolicy = .manual }
-        drrProgress = "正在保存 DRR 设置…"
-        drrRequest = enabled
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            do {
-                try ControlBridge.write("drr", enabled ? "1" : "0", from: nil)
-                self?.confirmDRR(DRRConfirmation(enabled, at: ProcessInfo.processInfo.systemUptime))
-            } catch { self?.finishDRR(error.localizedDescription) }
-        }
-    }
-
-    private func confirmDRR(_ request: DRRConfirmation) {
-        var next = request
-        let fm = FileManager.default
-        let pending = fm.fileExists(atPath: "/var/db/phxboot.pending") || fm.fileExists(atPath: "/var/db/vcnboot.pending")
-        let phase = next.check(now: ProcessInfo.processInfo.systemUptime, pending: pending,
-            disabled: fm.fileExists(atPath: "/Users/Shared/gpu/phxboot-off") || fm.fileExists(atPath: "/Users/Shared/gpu/cppc-off"),
-            saved: ControlBridge.read("drr"), enabled: sysctlInt("debug.phxfb_drr"),
-            automatic: sysctlInt("debug.phxfb_drr_auto"), overrideHz: sysctlInt("debug.phxfb_drr_hz"))
-        switch phase {
-        case .boot, .waiting:
-            let text = phase == .boot ? "设置已保存，启动保护结束后自动应用" : "设置已保存，正在等待驱动确认…"
-            DispatchQueue.main.async { [weak self] in
-                if self?.drrProgress != text { self?.drrProgress = text }
-            }
-            let snapshot = next
-            pollQueue.asyncAfter(deadline: .now() + (phase == .boot ? 3.0 : 1.0)) { [weak self] in
-                self?.confirmDRR(snapshot)
-            }
-        case .confirmed: finishDRR(request.requested ? "DRR 自动调节已开启" : "DRR 已关闭")
-        case .replaced: finishDRR("DRR 设置已被其他操作更改")
-        case .blocked: finishDRR("设置已保存，图形或电源服务已停用")
-        case .expired: finishDRR("设置已保存，驱动尚未确认，请检查启动保护和电源服务")
-        }
-    }
-
-    private func finishDRR(_ message: String) {
-        let actual = sysctlInt("debug.phxfb_drr").map { $0 == 1 }
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            self.telemetry.drrOn = actual
-            self.drrRequest = nil
-            self.drrProgress = ""
-            self.say(message)
-            self.refresh()
-        }
+        commandBus.submit(WriteCommand(
+            kind: .drr, key: "drr", value: enabled ? "1" : "0",
+            label: enabled ? "DRR 自动调节已开启" : "DRR 已关闭"
+        ))
     }
 
     func write(_ name: String, _ value: String, _ label: String) {
-        run("\(label) 已下发") { try ControlBridge.write(name, value, from: nil) }
+        commandBus.submit(WriteCommand(kind: .ctlWrite, key: name, value: value, label: label))
     }
 
     func setChargeLimit(_ limit: Int) {
         guard limit==0 || (50...99).contains(limit) else{return}
-        run(limit==0 ? "已恢复不限充":"上限已回读 \(limit)%") {
-            defer {self.collector.invalidateChargeCache()}
-            try ControlBridge.applyChargeLimit(limit)
-        }
+        commandBus.submit(WriteCommand(
+            kind: .chargeLimit, key: "limit", value: String(limit),
+            label: limit==0 ? "已恢复不限充" : "上限已回读 \(limit)%"
+        ))
     }
 
     func applyPreset(_ preset: String) {
         if telemetry.lab.power.hasPrefix("epp ") {say("请先退出手动 EPP");return}
-        guard !busy else { return }
-        busy = true
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            guard let self = self else { return }
-            defer { DispatchQueue.main.async { self.busy = false } }
-            do {
-                try ControlBridge.applyPreset(preset, from: nil)
-                if sysctlInt("debug.phxfb_drr") == 0, let hz = ControlBridge.refreshRate(forPreset: preset) {
-                    if !ControlBridge.setRefreshRate(hz) { self.say("已保存电源策略，刷新率切换未确认"); self.refresh(); return }
-                }
-                let label = ["quiet":"安静","adaptive":"自适应","eco": "超级续航", "balanced": "智能均衡", "perf": "满血性能", "original": "原厂"][preset] ?? preset
-                self.say("已保存\(label)预设，等待实际读数")
-                self.refresh()
-            } catch {
-                self.say(error.localizedDescription)
-            }
-        }
+        let label = ["quiet":"安静","adaptive":"自适应","eco": "超级续航", "balanced": "智能均衡", "perf": "满血性能", "original": "原厂"][preset] ?? preset
+        commandBus.submit(WriteCommand(kind: .preset, key: preset, label: "已保存\(label)预设"))
     }
 
     func confirm(_ title: String, _ message: String, action: @escaping () -> Void) {

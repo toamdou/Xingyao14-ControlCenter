@@ -688,7 +688,7 @@ struct SettingsCard: View {
         VStack(spacing: 16) {
             SurfaceCard {
                 VStack(spacing: 14) {
-                    CardHeader(icon: "menubar.rectangle", title: "Finder 栏显示",
+                    CardHeader(icon: "menubar.rectangle", title: "菜单栏显示",
                                subtitle: "选择顶部菜单栏实时读数的样式", tint: XYTheme.amber)
                     HStack(spacing: 8) {
                         ForEach(StatusBarStyle.allCases) { st in
@@ -729,10 +729,10 @@ struct SettingsCard: View {
                     HStack(alignment: .top, spacing: 8) {
                         BrandMark(size: 26)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("星耀 14 控制中心 · R37")
+                            Text("星耀 14 控制中心 · R38 / 64.3")
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(XYTheme.textSecondary)
-                            Text("左键点击菜单栏图标打开快速面板；右键可打开主界面或退出。遥测数据每 2 秒在后台采样。")
+                            Text("左键点击菜单栏图标打开快速面板；右键可打开主界面或退出。遥测在后台按可见性与活动度自适应采样，界面发布节流 ≤2 Hz。")
                                 .font(.system(size: 10.5))
                                 .foregroundStyle(XYTheme.textTertiary)
                                 .fixedSize(horizontal: false, vertical: true)

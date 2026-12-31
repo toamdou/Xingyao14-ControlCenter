@@ -86,9 +86,7 @@ enum ControlBridge {
     static func policy(_ kind:String,_ value:String) throws {
         let choices=["fn":["101","110","201","210","312","321"],"lamps":["00","01","02","10","11","12","20","21","22","off"],"rules":["on","off"],"topup":["start","restore"],"limit":["0"]+(50...99).map(String.init),"key-idle":["0","5","15","30","60","300"],"ecore":["auto","0","1","2","2-eco","2-nom"],"clpc":["auto","eco","sprint","off","1","0"],"choose":["auto","off","1","0"],"sleep":["board","media","safe"],"preset":["quiet","adaptive","balanced","eco","perf","original"]]
         guard choices[kind]?.contains(value)==true else {throw BridgeError.invalidValue(kind)}
-        let tool = "/Applications/XingyaoControlCenter.app/Contents/Resources/Runtime/bin/python3.13"
-        guard FileManager.default.isExecutableFile(atPath:tool) else { throw BridgeError.invalidValue("请恢复完整离线控制中心") }
-        try runAdmin("\(tool) -ISB /Users/Shared/gpu/r20-policy.py \(kind) \(value)",from:nil)
+        try runAdmin("/usr/bin/python3 -IB /Users/Shared/gpu/r20-policy.py \(kind) \(value)",from:nil)
     }
     static func refreshRate(forPreset preset:String)->Double? {
         ["original","quiet","adaptive"].contains(preset) ? nil : (preset == "eco" ? 60 : 120)

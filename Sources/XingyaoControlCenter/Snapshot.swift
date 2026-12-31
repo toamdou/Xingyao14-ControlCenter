@@ -2,46 +2,43 @@ import SwiftUI
 import AppKit
 
 /// Offscreen preview renderer, enabled only with XY_SNAPSHOT_DIR for visual QA.
-/// Renders every page in both light and dark appearances so adaptive tokens can be checked.
+/// Renders the native SwiftUI frontend (light + dark) with live telemetry.
 @MainActor
 enum SnapshotRenderer {
     static func render(store: TelemetryStore, statusBar: StatusBarController, dir: String) {
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let model = statusBar.navModel
+        let actions = statusBar.actionProxy
+
         for scheme in [ColorScheme.light, .dark] {
             let tag = scheme == .dark ? "dark" : "light"
-            for sec in SidebarSection.allCases {
-                save(preview(store: store, statusBar: statusBar, sec: sec, size: CGSize(width: 1040, height: 700))
-                        .environment(\.colorScheme, scheme),
-                     path: "\(dir)/\(tag)-main-\(sec.rawValue).png")
-                save(preview(store: store, statusBar: statusBar, sec: sec, size: CGSize(width: 1040, height: 1400))
-                        .environment(\.colorScheme, scheme),
-                     path: "\(dir)/\(tag)-full-\(sec.rawValue).png")
+            let appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
+            appearance?.performAsCurrentDrawingAppearance {
+                for sec in AppSection.allCases {
+                    model.section = sec
+                    let height: CGFloat = 760
+                    let main = XYRootView(store: store, model: model, actions: actions)
+                        .environment(\.colorScheme, scheme)
+                        .environment(\.xyStaticPreview, true)
+                        .frame(width: 1120, height: height)
+                    save(main, path: "\(dir)/\(tag)-main-\(sec.rawValue).png")
+                    if sec == .overview || sec == .power {
+                        let fullHeight: CGFloat = sec == .overview ? 860 : 1660
+                        let full = XYRootView(store: store, model: model, actions: actions)
+                            .environment(\.colorScheme, scheme)
+                            .environment(\.xyStaticPreview, true)
+                            .frame(width: 1120, height: fullHeight)
+                        save(full, path: "\(dir)/\(tag)-full-\(sec.rawValue).png")
+                    }
+                }
+                model.section = .overview
+                let pop = XYPopoverView(store: store, model: model, actions: actions,
+                                        opaquePreviewBackground: true)
+                    .environment(\.colorScheme, scheme)
+                save(pop, path: "\(dir)/\(tag)-popover.png")
             }
-            for index in 0...4 {
-                save(SpeakerCard(store:store.sound,tab:index).padding(24).frame(width:800).background(Color(nsColor:.windowBackgroundColor)).environment(\.colorScheme,scheme), path:"\(dir)/\(tag)-audio-\(index).png")
-            }
-            let pop = ControlCenterView(store: store, statusBar: statusBar)
-                .frame(width: 364, height: 454)
-                .environment(\.colorScheme, scheme)
-            save(pop, path: "\(dir)/\(tag)-popover.png")
         }
-    }
-
-    private static func preview(store: TelemetryStore, statusBar: StatusBarController,
-                                sec: SidebarSection, size: CGSize) -> some View {
-        ZStack(alignment: .topLeading) {
-            AppBackground()
-            HStack(alignment: .top, spacing: 0) {
-                SidebarView(store: store, statusBar: statusBar, selection: .constant(sec))
-                    .frame(width: 226, height: size.height, alignment: .top)
-                MainDashboardContent(store: store, statusBar: statusBar, selection: sec)
-                    .frame(width: size.width - 226, alignment: .topLeading)
-                    .clipped()
-            }
-            .frame(width: size.width, height: size.height, alignment: .topLeading)
-        }
-        .frame(width: size.width, height: size.height, alignment: .topLeading)
-        .clipped()
+        print("snapshots written to \(dir)")
     }
 
     private static func save<V: View>(_ view: V, path: String) {
